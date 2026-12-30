@@ -1,5 +1,14 @@
 name: Mobile trial
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      mac:
+        description: Standard macOS runner for the iPhone simulator
+        type: choice
+        options: [macos-15, macos-15-intel]
+        default: macos-15
 permissions:
   contents: read
 env:
@@ -10,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15]
+        os: [ubuntu-latest, "${{ inputs.mac == 'macos-15' && 'macos-15' || 'macos-15-intel' }}"]
     runs-on: ${{ matrix.os }}
     concurrency:
       group: mobile-${{ github.ref }}-${{ matrix.os }}
@@ -38,7 +47,10 @@ jobs:
       - run: flutter test --no-pub test/ui_test.dart
       - name: Build Android ARM64 trial
         if: runner.os == 'Linux'
-        run: flutter build apk --release --no-pub --target-platform android-arm64
+        # Regenerate native plugin registration without test-only plugins.
+        run: |
+          flutter build apk --release --target-platform android-arm64
+          git diff --exit-code -- pubspec.lock
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: runner.os == 'Linux'
         with:
@@ -48,12 +60,19 @@ jobs:
           if-no-files-found: error
       - name: Build for iOS Simulator
         if: runner.os == 'macOS'
-        run: flutter build ios --simulator --debug --no-pub
+        run: |
+          flutter build ios --simulator --debug
+          git diff --exit-code -- pubspec.lock
       - name: Launch on an iPhone 15 simulator
         if: runner.os == 'macOS'
         run: |
           xcrun simctl list runtimes
-          DEVICE=$(xcrun simctl create 'Kutumba iPhone 15' com.apple.CoreSimulator.SimDeviceType.iPhone-15)
+          # The iOS 18 runtime supports Intel. Use iOS 26 on Apple silicon.
+          RUNTIME=com.apple.CoreSimulator.SimRuntime.iOS-26-2
+          if [[ "$(uname -m)" == x86_64 ]]; then
+            RUNTIME=com.apple.CoreSimulator.SimRuntime.iOS-18-6
+          fi
+          DEVICE=$(xcrun simctl create 'Kutumba iPhone 15' com.apple.CoreSimulator.SimDeviceType.iPhone-15 "$RUNTIME")
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
           APP=build/ios/iphonesimulator/Runner.app
           ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")

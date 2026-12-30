@@ -23,15 +23,19 @@ Use Flutter 3.50.4, Dart 3.14.4 and the committed dependency lockfile. Android u
     dart analyze --fatal-infos
     dart run test:test test/sample_test.dart test/exchange_test.dart
     flutter test --no-pub test/ui_test.dart
-    flutter build apk --release --no-pub --target-platform android-arm64
+    flutter build apk --release --target-platform android-arm64
+
+Allow the release build to regenerate the native plugin list. Skipping this step with `--no-pub` after a debug build can leave test-only plugins in the Android release configuration.
 
 The APK uses a local test signing key and a trial application ID. Do not distribute it as a production release. On macOS with Xcode, run the following for a simulator build.
 
-    flutter build ios --simulator --debug --no-pub
+    flutter build ios --simulator --debug
 
 With an iOS simulator booted, use its device ID to run the on-device checks.
 
     flutter test --no-pub -d <simulator-id> integration_test/continuity_test.dart
+
+The Mobile trial workflow uses a standard Intel Mac with iOS 18.6 for pushes. For an Apple silicon run with iOS 26.2, open **Actions → Mobile trial → Run workflow** and select `macos-15`. Both configurations use Xcode 26.3 and simulate an iPhone 15.
 
 These checks open the app, save the sample, recreate the app controller, read through the native storage channel, and verify the emergency details and statement. They also exercise the platform TLS implementation using two loopback connections on the same device. A successful run is independent of the separate two-phone drill.
 
