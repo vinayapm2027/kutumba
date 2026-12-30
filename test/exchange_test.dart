@@ -1,0 +1,213 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:kutumba/inventory.dart';
+import 'package:kutumba/nearby.dart';
+import 'package:kutumba/sample.dart';
+
+void main() {
+  final fixture = Inventory.sample(
+    File(SampleLoan.assetPath).readAsBytesSync(),
+  );
+  late Directory folder;
+  late TrialStore hostStore;
+  late TrialStore guestStore;
+  late NearbySession host;
+  late NearbySession guest;
+  late int port;
+
+  setUp(() async {
+    folder = await Directory.systemTemp.createTemp('kutumba-trial-test');
+    hostStore = TrialStore(() => Directory('${folder.path}/one').create());
+    guestStore = TrialStore(() => Directory('${folder.path}/two').create());
+    final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    port = probe.port;
+    await probe.close();
+    host = NearbySession.loopback(port);
+    guest = NearbySession.loopback(port);
+  });
+
+  tearDown(() async {
+    host.close();
+    guest.close();
+    await folder.delete(recursive: true);
+  });
+
+  Future<List<Inventory>> sync(
+    Inventory one,
+    Inventory two, {
+    bool interrupt = false,
+    bool diskFull = false,
+  }) async {
+    final ready = Completer<String>();
+    final codes = <String>[];
+    var saves = 0;
+    void compare(String code) {
+      codes.add(code);
+      if (codes.length == 2) {
+        expect(codes.first, matches(r'^[A-F0-9]{4}( [A-F0-9]{4}){3}$'));
+        expect(codes.last, codes.first);
+        expect(saves, 0);
+        guest.confirm();
+        if (interrupt) {
+          host.close();
+        } else {
+          host.confirm();
+        }
+      }
+    }
+
+    final first = host.exchange(
+      joinAddress: null,
+      local: one,
+      listening: ready.complete,
+      compare: compare,
+      persist: (item) async {
+        saves++;
+        if (diskFull) throw const FileSystemException('Simulated disk full');
+        await hostStore.save(item);
+      },
+    );
+    final second = ready.future.then(
+      (address) => guest.exchange(
+        joinAddress: address,
+        local: two,
+        listening: (_) => fail('Unexpected listener'),
+        compare: compare,
+        persist: (item) async {
+          saves++;
+          await guestStore.save(item);
+        },
+      ),
+    );
+    final results = await Future.wait([first, second], eagerError: true);
+    expect(saves, 2);
+    await hostStore.save(results.first);
+    await guestStore.save(results.last);
+    return results;
+  }
+
+  for (final sender in ['host', 'guest', 'both']) {
+    test('TLS exchange from $sender and cold reopen', () async {
+      final result = await sync(
+        sender == 'guest' ? const Inventory.empty() : fixture,
+        sender == 'host' ? const Inventory.empty() : fixture,
+      );
+      for (final item in [
+        ...result,
+        await hostStore.read(),
+        await guestStore.read(),
+      ]) {
+        expect(item.hasLoan, isTrue);
+        expect(item.statement, orderedEquals(fixture.statement!));
+        expect(item.lastSync, isNotNull);
+        expect(item.pending, isFalse);
+        expect(SampleLoan.validRecord(item.payload['record']), isTrue);
+      }
+    });
+  }
+  test('two empty devices cannot falsely report success', () async {
+    await expectLater(
+      sync(const Inventory.empty(), const Inventory.empty()),
+      throwsA(isA<EmptyExchange>()),
+    );
+    expect((await guestStore.read()).hasLoan, isFalse);
+  });
+  test('abort before mutual approval leaves original data unchanged', () async {
+    await hostStore.save(fixture);
+    await expectLater(
+      sync(fixture, const Inventory.empty(), interrupt: true),
+      throwsA(isA<SocketException>()),
+    );
+    expect((await hostStore.read()).pending, isTrue);
+    expect((await guestStore.read()).hasLoan, isFalse);
+  });
+  test('a failed write gives no completion receipt', () async {
+    await expectLater(
+      sync(fixture, const Inventory.empty(), diskFull: true),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect((await guestStore.read()).lastSync, isNull);
+  });
+  test(
+    'retry after a rejected code and repeat sync do not duplicate the loan',
+    () async {
+      await guestStore.save(fixture);
+      await expectLater(
+        sync(const Inventory.empty(), fixture, interrupt: true),
+        throwsA(isA<SocketException>()),
+      );
+      for (var attempt = 0; attempt < 2; attempt++) {
+        host.close();
+        guest.close();
+        host = NearbySession.loopback(port);
+        guest = NearbySession.loopback(port);
+        await sync(await hostStore.read(), await guestStore.read());
+        for (final store in [hostStore, guestStore]) {
+          final reopened = await store.read();
+          expect(reopened.payload, equals(fixture.payload));
+          expect(reopened.pending, isFalse);
+        }
+      }
+    },
+  );
+  test('a cancelled listener releases its port and cannot be reused', () async {
+    final opened = Completer<void>();
+    Future<Inventory> listen() => host.exchange(
+      joinAddress: null,
+      local: fixture,
+      listening: (_) => opened.complete(),
+      compare: (_) => fail('No peer was present'),
+      persist: (_) async => fail('No transfer occurred'),
+    );
+    final stopped = expectLater(listen(), throwsA(isA<SocketException>()));
+    await opened.future;
+    host.close();
+    await stopped;
+    await expectLater(listen(), throwsStateError);
+    final replacement = await ServerSocket.bind(
+      InternetAddress.loopbackIPv4,
+      port,
+    );
+    await replacement.close();
+  });
+  test(
+    'the network policy excludes hostnames, public addresses and other subnets',
+    () {
+      final local = InternetAddress('192.168.50.24');
+      expect(sameNetwork(local, InternetAddress('192.168.50.180')), isTrue);
+      for (final peer in [
+        '192.168.1.2',
+        '192.168.50.255',
+        '192.168.50.0',
+        '192.168.50.24',
+        '172.32.0.1',
+        '127.0.0.1',
+        '8.8.8.8',
+        '::1',
+      ]) {
+        expect(sameNetwork(local, InternetAddress(peer)), isFalse);
+      }
+      expect(InternetAddress.tryParse('example.com'), isNull);
+    },
+  );
+  test('a corrupt or unexpected record and attachment are rejected', () async {
+    final bad = {
+      ...fixture.payload,
+      'statement': base64Encode([1, 2, 3]),
+    };
+    expect(() => Inventory.fromPayload(bad), throwsFormatException);
+    expect(
+      () => Inventory.fromPayload({...fixture.payload, 'extra': 'reject'}),
+      throwsFormatException,
+    );
+    expect(() => Inventory.fromPayload({'schema': 2}), throwsFormatException);
+    await hostStore.save(fixture);
+    final file = Directory('${folder.path}/one').listSync().single as File;
+    await file.writeAsString('broken');
+    await expectLater(hostStore.read(), throwsFormatException);
+    expect(await file.readAsString(), 'broken');
+  });
+}

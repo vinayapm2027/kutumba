@@ -1,0 +1,25 @@
+name: kutumba
+description: "Kutumba local-only family inventory feasibility trial. Synthetic data only."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  basic_utils: 5.8.2
+  crypto: ^3.0.7
+  material_ui: ^1.1.0
+
+dev_dependencies:
+  test: ^1.26.0
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/sample-statement.png
