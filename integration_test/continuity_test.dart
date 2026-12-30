@@ -1,0 +1,137 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:kutumba/inventory.dart';
+import 'package:kutumba/main.dart' as app;
+import 'package:kutumba/nearby.dart';
+import 'package:kutumba/sample.dart';
+import 'package:kutumba/ui.dart';
+
+Future<void> _waitFor(WidgetTester tester, String label) async {
+  for (var i = 0; i < 100; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (find.text(label).evaluate().isNotEmpty) return;
+  }
+  fail('Timed out waiting for "$label".');
+}
+
+Future<void> _tap(WidgetTester tester, String label) async {
+  await _waitFor(tester, label);
+  final target = find.text(label);
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'Save, reopen from native storage and read the emergency statement',
+    (tester) async {
+      app.main();
+      await _waitFor(tester, 'Start here');
+      if (find.text('Add sample loan').evaluate().isNotEmpty) {
+        await _tap(tester, 'Add sample loan');
+      }
+      await _waitFor(tester, SampleLoan.name);
+      final first = tester
+          .widget<KutumbaApp>(find.byType(KutumbaApp))
+          .controller;
+      expect(first.hasLoan, isTrue);
+
+      // Recreate the widget tree and controller. The second instance can only
+      // find the loan by reading the file through the native directory channel.
+      await tester.pumpWidget(const SizedBox.shrink());
+      first.dispose();
+      app.main();
+      await _waitFor(tester, SampleLoan.name);
+      final second = tester
+          .widget<KutumbaApp>(find.byType(KutumbaApp))
+          .controller;
+      expect(second, isNot(same(first)));
+      expect(SampleLoan.validImage(second.statement!), isTrue);
+      await _tap(tester, 'Start here');
+      expect(find.text(SampleLoan.instalment), findsOneWidget);
+      expect(find.textContaining(SampleLoan.due), findsOneWidget);
+      expect(find.text(SampleLoan.location), findsOneWidget);
+      expect(find.text(SampleLoan.contact), findsOneWidget);
+      await _tap(tester, 'View statement');
+      final image =
+          tester.widget<Image>(find.byType(Image)).image as MemoryImage;
+      expect(SampleLoan.validImage(image.bytes), isTrue);
+      await _tap(tester, 'Back');
+      await _tap(tester, 'Back');
+      await _tap(tester, SampleLoan.name);
+      expect(find.text(SampleLoan.balance), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Exchange the bundled image between two TLS sessions on this device',
+    (tester) async {
+      app.main();
+      await _waitFor(tester, 'Start here');
+      if (find.text('Add sample loan').evaluate().isNotEmpty) {
+        await _tap(tester, 'Add sample loan');
+      }
+      await _waitFor(tester, SampleLoan.name);
+      final controller = tester
+          .widget<KutumbaApp>(find.byType(KutumbaApp))
+          .controller;
+      final address = InternetAddress.loopbackIPv4;
+      final probe = await ServerSocket.bind(address, 0);
+      final port = probe.port;
+      await probe.close();
+      final host = NearbySession.loopback(port);
+      final receiver = NearbySession.loopback(port);
+      final ready = Completer<String>();
+      final codes = <String>[];
+      final saved = <Inventory>[];
+      void compare(String code) {
+        codes.add(code);
+        if (codes.length == 2) {
+          expect(codes.first, codes.last);
+          expect(saved, isEmpty);
+          host.confirm();
+          receiver.confirm();
+        }
+      }
+
+      try {
+        final result = await Future.wait([
+          host.exchange(
+            joinAddress: null,
+            local: Inventory.sample(controller.statement!),
+            listening: ready.complete,
+            compare: compare,
+            persist: (inventory) async => saved.add(inventory),
+          ),
+          ready.future.then(
+            (ip) => receiver.exchange(
+              joinAddress: ip,
+              local: const Inventory.empty(),
+              listening: (_) => fail('Unexpected listener'),
+              compare: compare,
+              persist: (inventory) async => saved.add(inventory),
+            ),
+          ),
+        ], eagerError: true).timeout(const Duration(seconds: 45));
+        expect(saved, hasLength(2));
+        for (final inventory in result) {
+          expect(SampleLoan.validImage(inventory.statement!), isTrue);
+          expect(inventory.pending, isFalse);
+          expect(inventory.lastSync, isNotNull);
+        }
+      } finally {
+        host.close();
+        receiver.close();
+      }
+    },
+  );
+}

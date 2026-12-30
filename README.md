@@ -29,6 +29,12 @@ The APK uses a local test signing key and a trial application ID. Do not distrib
 
     flutter build ios --simulator --debug --no-pub
 
+With an iOS simulator booted, use its device ID to run the on-device checks.
+
+    flutter test --no-pub -d <simulator-id> integration_test/continuity_test.dart
+
+These checks open the app, save the sample, recreate the app controller, read through the native storage channel, and verify the emergency details and statement. They also exercise the platform TLS implementation using two loopback connections on the same device. A successful run is independent of the separate two-phone drill.
+
 A physical iPhone needs a signed device build. A simulator app cannot be installed on an iPhone. For local development select a signing team and unique application identifier in Xcode. Test serving and joining on physical devices. A simulator cannot validate the real Wi-Fi permission flow.
 
 ## How this trial works
