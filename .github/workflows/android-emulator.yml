@@ -71,5 +71,10 @@ jobs:
           adb shell svc wifi disable
           adb shell cmd connectivity airplane-mode enable
           test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
-          flutter test --no-pub -r expanded -d emulator-5554 integration_test/continuity_test.dart
+          # The Flutter test tool infers the namespace during cleanup. The
+          # installed trial uses a separate application ID. Verify it before
+          # the EXIT trap discards this one-use emulator without a snapshot.
+          flutter test --no-pub --no-uninstall -r expanded -d emulator-5554 integration_test/continuity_test.dart
+          adb -s emulator-5554 shell pm path org.kutumba.filingtrial | grep '^package:'
+          test "$(adb -s emulator-5554 shell settings get global airplane_mode_on | tr -d '\r')" = 1
           git diff --exit-code -- pubspec.lock
