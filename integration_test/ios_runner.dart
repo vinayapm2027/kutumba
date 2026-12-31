@@ -1,5 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
+
+import 'package:flutter_test/flutter_test.dart' show setUpAll;
 
 import 'package:integration_test/integration_test.dart';
 
@@ -22,6 +25,22 @@ Future<void> main() async {
 
   report({'phase': 'started'});
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  // iOS Simulator enables its accessibility bridge in viewDidAppear. Wait
+  // before testWidgets records its initial handle count. Keep the framework's
+  // leak assertions and all accessibility checks enabled.
+  setUpAll(() async {
+    final timer = Stopwatch()..start();
+    while (!PlatformDispatcher.instance.semanticsEnabled ||
+        !binding.semanticsEnabled) {
+      if (timer.elapsed > const Duration(seconds: 30)) {
+        throw StateError(
+          'The iOS simulator accessibility bridge did not start.',
+        );
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    report({'phase': 'ready'});
+  });
   suite.main();
   final passed = await binding.allTestsPassed.future;
   report({

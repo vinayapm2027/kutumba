@@ -49,6 +49,7 @@ async function runTests(device, app) {
   console.log('Launching integration suite on the iPhone 15 simulator.');
   console.log(sim('launch', id));
   let started = false;
+  let ready = false;
   try {
     const deadline = Date.now() + 180000;
     while (Date.now() < deadline) {
@@ -57,6 +58,11 @@ async function runTests(device, app) {
         if (report.phase === 'finished') {
           for (const name of verify(report, run)) console.log('PASS', name);
           return;
+        }
+        if (report.run === run && report.phase === 'ready' && !ready) {
+          console.log('Simulator accessibility bridge active before the first test.');
+          ready = true;
+          started = true;
         }
         if (report.run === run && report.phase === 'started' && !started) {
           console.log('Flutter integration binding started. Waiting for the integration tests.');

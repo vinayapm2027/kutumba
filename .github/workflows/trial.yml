@@ -30,7 +30,9 @@ jobs:
     concurrency:
       group: mobile-${{ github.ref }}-${{ matrix.os }}
       cancel-in-progress: true
-    timeout-minutes: 32
+    # Slow Intel runners can spend over 30 minutes on the two builds,
+    # simulator boot and cleanup. The test process has its own shorter limit.
+    timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 45 || 32 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
