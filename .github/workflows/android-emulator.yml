@@ -8,6 +8,9 @@ on:
       - 'android/**'
       - 'pubspec.*'
       - 'tools/prepare-ocr.mjs'
+      - 'tools/picker_sample.dart'
+      - '.github/scripts/pick-test-image.py'
+      - 'test/printed_rupee.dart'
       - '.github/workflows/android-emulator.yml'
   workflow_dispatch:
 permissions:
@@ -48,7 +51,7 @@ jobs:
           fi
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx kutumba
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
-      - name: Start offline and exercise storage, exchange, restore and all five screenshots
+      - name: Test storage, sync, restore, native OCR and the Android file picker offline
         timeout-minutes: 15
         run: |
           set -euo pipefail
@@ -74,7 +77,20 @@ jobs:
           # The Flutter test tool infers the namespace during cleanup. The
           # installed trial uses a separate application ID. Verify it before
           # the EXIT trap discards this one-use emulator without a snapshot.
-          flutter test --no-pub --no-uninstall -r expanded -d emulator-5554 integration_test/continuity_test.dart
+          dart run tools/picker_sample.dart
+          file=/sdcard/Pictures/Screenshots/KutumbaFund.png
+          adb shell mkdir -p /sdcard/Pictures/Screenshots
+          adb push build/KutumbaFund.png "$file"
+          adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$file"
+          for i in {1..20}; do
+            if adb shell content query --uri content://media/external/images/media --projection _display_name | grep -q KutumbaFund; then break; fi
+            sleep 1
+          done
+          adb shell content query --uri content://media/external/images/media --projection _display_name | grep KutumbaFund
+          python3 .github/scripts/pick-test-image.py &
+          picker=$!
+          flutter test --no-pub --no-uninstall --dart-define=KUTUMBA_TEST_PICKER=true -r expanded -d emulator-5554 integration_test/continuity_test.dart
+          wait "$picker"
           adb -s emulator-5554 shell pm path org.kutumba.filingtrial | grep '^package:'
           test "$(adb -s emulator-5554 shell settings get global airplane_mode_on | tr -d '\r')" = 1
           git diff --exit-code -- pubspec.lock

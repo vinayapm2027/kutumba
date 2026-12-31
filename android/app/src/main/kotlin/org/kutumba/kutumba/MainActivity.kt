@@ -2,6 +2,9 @@ package org.kutumba.kutumba
 
 import android.app.Activity
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.provider.DocumentsContract
 import com.googlecode.tesseract.android.TessBaseAPI
 import java.io.File
 import android.content.Intent
@@ -25,7 +28,7 @@ class MainActivity : FlutterActivity() {
                     when (call.method) {
                         "directory" -> result.success(noBackupFilesDir.absolutePath)
                         "readScreenshot" -> recognize(call.arguments as ByteArray, result)
-                        "chooseScreenshot" -> chooseLocalDocument(null, result, true)
+                        "chooseScreenshot" -> chooseLocalDocument(null, result, true, call.arguments == "screenshots")
                         "exportBackup", "importBackup" -> {
                             val bytes = if (call.method == "exportBackup") call.arguments as ByteArray else null
                             chooseLocalDocument(bytes, result)
@@ -82,12 +85,42 @@ class MainActivity : FlutterActivity() {
     private var pendingFile: MethodChannel.Result? = null
     private var exportBytes: ByteArray? = null
 
-    private fun chooseLocalDocument(bytes: ByteArray?, result: MethodChannel.Result, image: Boolean = false) {
+    // The same local file can arrive via device storage or the Images index.
+    // Media and Downloads are read-only and available for images only.
+    private fun allowedSource(uri: Uri, image: Boolean): Boolean {
+        if (uri.scheme != "content") return false
+        if (uri.authority == "com.android.externalstorage.documents") return true
+        if (!image) return false
+        if (uri.authority == "media") {
+            // Local MediaStore files only. A /picker/ URI could point to cloud media.
+            return Regex("/(external|external_primary|[0-9a-fA-F]{4}-[0-9a-fA-F]{4})/images/media/[0-9]+")
+                .matches(uri.path.orEmpty())
+        }
+        val path = uri.pathSegments
+        if (path.size != 2 || path[0] != "document") return false
+        return when (uri.authority) {
+            "com.android.providers.media.documents" -> Regex("image:[0-9]+").matches(path[1])
+            "com.android.providers.downloads.documents" -> Regex("(msf:)?[0-9]+|raw:/storage/[^/]+/.+").matches(path[1])
+            else -> false
+        }
+    }
+
+    private fun chooseLocalDocument(
+        bytes: ByteArray?, result: MethodChannel.Result, image: Boolean = false,
+        screenshots: Boolean = false
+    ) {
         check(pendingFile == null)
         val intent = Intent(if (bytes == null) Intent.ACTION_OPEN_DOCUMENT else Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
         intent.type = if (image) "image/*" else if (bytes == null) "*/*" else "application/octet-stream"
+        if (image && screenshots && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
+                DocumentsContract.buildDocumentUri(
+                    "com.android.externalstorage.documents", "primary:Pictures/Screenshots"
+                )
+            )
+        }
         if (bytes != null) {
             val id = java.util.UUID.randomUUID().toString().take(8)
             intent.putExtra(Intent.EXTRA_TITLE, "Kutumba-${System.currentTimeMillis()}-$id.kutumba")
@@ -108,7 +141,8 @@ class MainActivity : FlutterActivity() {
         }
         val result = pendingFile ?: return
         val bytes = exportBytes
-        val limit = if (imageRequest) 12000000 else 8001024
+        val isImage = imageRequest
+        val limit = if (isImage) 12000000 else 8001024
         imageRequest = false
         pendingFile = null
         exportBytes = null
@@ -117,8 +151,7 @@ class MainActivity : FlutterActivity() {
             result.success(null)
             return
         }
-        // No third-party document providers or cloud destinations.
-        if (uri.scheme != "content" || uri.authority != "com.android.externalstorage.documents") {
+        if (!allowedSource(uri, isImage && bytes == null)) {
             result.error("local", "Choose a USB drive or local device storage.", null)
             return
         }
@@ -134,11 +167,20 @@ class MainActivity : FlutterActivity() {
                         while (true) {
                             val n = input.read(buffer)
                             if (n < 0) break
-                            require(out.size() + n <= limit)
+                            if (out.size() + n > limit) {
+                                runOnUiThread {
+                                    result.error(if (isImage) "large" else "file", "File exceeds the trial limit.", null)
+                                }
+                                return@Thread
+                            }
                             out.write(buffer, 0, n)
                         }
                     }
-                    runOnUiThread { result.success(out.toByteArray()) }
+                    val opened = out.toByteArray()
+                    runOnUiThread {
+                        if (opened.isEmpty()) result.error("file", "Empty file.", null)
+                        else result.success(opened)
+                    }
                 }
             } catch (_: Exception) {
                 runOnUiThread { result.error("file", "Cannot access the local file.", null) }

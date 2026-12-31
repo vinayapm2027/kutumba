@@ -48,6 +48,17 @@ const examples = {
     'As of: 20 Jun 2027',
     'NAV: INR 142.10',
   ],
+  'Single fund details': [
+    'Willow Demo Mutual Fund',
+    'Folio ending 7412',
+    'Invested amount: INR 1,25,000',
+    'Current amount: INR 1,48,600',
+    'P&L: INR 23,600',
+    'XIRR: 14.20%',
+    'Avg. NAV: INR 125.00',
+    'Units held: 1,000',
+    'Cur. NAV: INR 148.60',
+  ],
 };
 Uint8List practiceImage(String name) {
   final lines = examples[name]!;

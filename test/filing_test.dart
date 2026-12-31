@@ -16,7 +16,7 @@ import 'package:test/test.dart';
 
 FilingDraft read(String text) => suggestFields(text, confidence: 94);
 void main() {
-  test('English examples keep all 23 labeled values distinct', () {
+  test('English examples keep all 26 labeled values distinct', () {
     final expected = [
       [
         RecordKind.deposit,
@@ -63,6 +63,15 @@ void main() {
         '',
         '',
       ],
+      [
+        RecordKind.investment,
+        'Willow Demo Mutual Fund',
+        '7412',
+        '148600',
+        '',
+        '',
+        '',
+      ],
     ];
     int count = 0;
     for (final (index, lines) in examples.values.indexed) {
@@ -82,7 +91,7 @@ void main() {
       );
       count += d.suggestions.length;
     }
-    expect(count, 23);
+    expect(count, 26);
   });
 
   test('never file limits, minimum payments, original cost, NAV or maturity as current amounts', () {
@@ -224,6 +233,43 @@ void main() {
     );
     expect(scan('Monthly EMI %22,300', [])['paymentAmount'], isEmpty);
     expect(scan('Interest rate 22,300', values)['paymentAmount'], isEmpty);
+  });
+
+  test('single-fund details select only the current amount and reject ambiguous columns', () {
+    const details =
+        'P&L INR 23,600\nAvg. NAV INR 125.00\nUnits held 1,000\nCur. NAV INR 148.60\nXIRR 14.2%\n';
+    expect(read(details).kind, RecordKind.investment);
+    expect(read(details)['amount'], isEmpty);
+    for (final text in [
+      'Current amount: INR 1,48,600',
+      'Current amount\n₹1,48,600',
+      'Invested amount Current amount\nINR 1,25,000 INR 1,48,600',
+      'Current Invested\n₹1,48,600 ₹1,25,000',
+    ]) {
+      expect(read(details + text)['amount'], '148600', reason: text);
+    }
+    for (final text in [
+      'Invested amount Current amount\nINR 1,25,000',
+      'Invested amount Current amount\n1,25,000 1,48,600',
+      'Invested amount Current amount\nINR 1,25,000 INR 1,48,600 123',
+      'Current amount INR 1,48,600\nCurrent amount INR 2,30,000',
+      'Folio No. 12345678\nInvested amount INR 125000',
+      'Current amount: 1,48,600',
+      'Invested amount Current amount\nRs. 1,25,000 USD 20',
+    ]) {
+      expect(read(details + text)['amount'], isEmpty, reason: text);
+    }
+    expect(read('${details}Folio No. 12345678')['reference'], isEmpty);
+    expect(read('Current amount INR 1,48,600').kind, isNull);
+  });
+
+  test('WebP screenshots are decoded offline and retained as edited JPEGs', () {
+    final original = img.Image(width: 68, height: 128);
+    img.fill(original, color: img.ColorRgb8(3, 110, 82));
+    final webp = img.encodeWebP(original);
+    expect(preparePicture(webp).width, 68);
+    final copy = cropPicture(webp, const Area.all(), []);
+    expect(img.decodeJpg(copy)!.height, 128);
   });
 
   test('unsupported or ambiguous values are left empty', () {

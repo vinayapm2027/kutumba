@@ -259,6 +259,28 @@ void main() {
         expect(result.draft.kind, RecordKind.loan);
         expect(result.draft['amount'], '1459150', reason: 'Dark rupee loan');
         expect(result.draft.notes.join(' '), contains('second reading'));
+        if (const bool.fromEnvironment('KUTUMBA_TEST_PICKER')) {
+          const channel = MethodChannel('kutumba/trial');
+          for (final source in [null, 'screenshots']) {
+            final bytes = await channel
+                .invokeMethod<Uint8List>('chooseScreenshot', source)
+                .timeout(const Duration(seconds: 75));
+            expect(bytes, isNotNull);
+            expect(
+              imageDigest(bytes!),
+              imageDigest(practiceImage('Single fund details')),
+            );
+            final edited = cropPicture(bytes, const Area.all(), []);
+            final fund = await readLocalStatement(edited, active: () => true);
+            expect(fund.draft.kind, RecordKind.investment);
+            expect(
+              fund.draft['amount'],
+              '148600',
+              reason: 'Selected fund current amount',
+            );
+            expect(fund.draft['paymentAmount'], isEmpty);
+          }
+        }
       }
     },
   );

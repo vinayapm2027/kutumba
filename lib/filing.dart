@@ -94,7 +94,7 @@ const _amounts = <RecordKind, String>{
   RecordKind.loan: r'principal outstanding|outstanding principal|principal balance|loan outstanding|outstanding balance|outstanding amount',
   RecordKind.deposit: r'deposit amount|principal amount|principal|current balance|deposit value',
   RecordKind.cash: r'account balance|current balance|closing balance|balance',
-  RecordKind.investment: r'current value|market value|current market value|portfolio value|total current value|present value',
+  RecordKind.investment: r'current value|current amount|current amt\.?|market value|current market value|portfolio value|total current value|present value',
 };
 const _payments = <RecordKind, String>{
   RecordKind.card: r'total amount due|total payment due|amount due|total due',
@@ -124,6 +124,34 @@ Iterable<String> _readRows(List<String> lines, RecordKind? kind) sync* {
     final row = lines[i];
     if (i + 1 < lines.length) {
       final value = lines[i + 1];
+      // A single fund can show investment cost and present value as two
+      // columns. Require both complete headings and both currency markers.
+      if (kind == RecordKind.investment) {
+        final headers = RegExp(
+          r'^(invested(?: amount| value)?|current(?: amount| value)?)\s+(invested(?: amount| value)?|current(?: amount| value)?)$',
+          caseSensitive: false,
+        ).firstMatch(row.toLowerCase());
+        if (headers != null &&
+            headers[1]!.startsWith('current') !=
+                headers[2]!.startsWith('current')) {
+          final pair = RegExp(
+            r'^((?:₹|rs\.?|inr)\s*[0-9][0-9,.]*)\s+((?:₹|rs\.?|inr)\s*[0-9][0-9,.]*)$',
+            caseSensitive: false,
+          ).firstMatch(value);
+          if (pair != null &&
+              [pair[1]!, pair[2]!].every((part) {
+                final token = _money.firstMatch(part);
+                return token != null && decimalAmount(token[1]!) != null;
+              })) {
+            final current = headers[1]!.startsWith('current')
+                ? pair[1]
+                : pair[2];
+            yield 'Current amount $current';
+            i++;
+            continue;
+          }
+        }
+      }
       final more = i + 2 < lines.length ? lines[i + 2] : '';
       if ((labels.isNotEmpty &&
               amountLabel.hasMatch(row) &&
@@ -245,6 +273,19 @@ FilingDraft suggestFields(
         hits.putIfAbsent(category.key, () => line);
       }
     }
+  }
+  // A detail page may only name the scheme, without a "mutual fund" heading.
+  final fundIndicators = [
+    RegExp(
+      r'\b(?:avg\.?|cur\.?|current|average)\s+nav\b',
+      caseSensitive: false,
+    ),
+    RegExp(r'\bunits held\b', caseSensitive: false),
+    RegExp(r'\bxirr\b', caseSensitive: false),
+    RegExp(r'\binvested amount\b', caseSensitive: false),
+  ];
+  if (fundIndicators.where((r) => r.hasMatch(text)).length >= 2) {
+    hits.putIfAbsent(RecordKind.investment, () => 'Fund details');
   }
   final kind = hits.length == 1 ? hits.keys.first : null;
   if (kind == null) {

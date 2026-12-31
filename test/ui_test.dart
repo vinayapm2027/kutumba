@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:material_ui/material_ui.dart' show FilledButton;
 import 'package:kutumba/fictional.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -262,6 +262,37 @@ void main() {
       expect(c.records.single['amount'], '1459150');
       expect(c.records.single.filing!.jpeg, isNull);
       expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'a rejected picker source allows another local selection without saving',
+    (tester) async {
+      const channel = MethodChannel('kutumba/trial');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var calls = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'chooseScreenshot');
+        calls++;
+        if (calls == 1) throw PlatformException(code: 'local');
+        if (calls == 2) return null;
+        return practiceImage('Single fund details');
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final c = _Trial();
+      await tester.pumpWidget(KutumbaApp(controller: c));
+      await _tap(tester, 'File a screenshot');
+      await _imageAction(tester, 'Choose local image');
+      expect(
+        find.textContaining('Select an allowed image stored'),
+        findsOneWidget,
+      );
+      await _imageAction(tester, 'Choose local image');
+      expect(find.text('File a screenshot'), findsOneWidget);
+      await _imageAction(tester, 'Choose local image');
+      expect(find.text('Choose what to read'), findsOneWidget);
+      expect(c.records, isEmpty);
+      expect(calls, 3);
     },
   );
   final saved = FamilyRecord(

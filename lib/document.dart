@@ -101,9 +101,17 @@ img.Image _decode(Uint8List bytes) {
   if (bytes.length < 16 || bytes.length > 12000000) {
     throw const FormatException();
   }
-  final img.Decoder decoder = bytes[0] == 137
-      ? img.PngDecoder()
-      : img.JpegDecoder();
+  final img.Decoder decoder;
+  if (bytes[0] == 137) {
+    decoder = img.PngDecoder();
+  } else if (bytes[0] == 255 && bytes[1] == 216) {
+    decoder = img.JpegDecoder();
+  } else if (ascii.decode(bytes.sublist(0, 4), allowInvalid: true) == 'RIFF' &&
+      ascii.decode(bytes.sublist(8, 12), allowInvalid: true) == 'WEBP') {
+    decoder = img.WebPDecoder();
+  } else {
+    throw const FormatException('Unsupported screenshot.');
+  }
   final info = decoder.startDecode(bytes);
   if (info == null ||
       info.width < 32 ||

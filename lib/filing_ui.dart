@@ -71,7 +71,7 @@ class _FilingState extends State<_FilingPage> {
     });
   }
 
-  Future<void> choose(bool demo) async {
+  Future<void> choose(bool demo, {bool screenshots = false}) async {
     if (busy) return;
     setState(() {
       progress = 'Opening image on this phone…';
@@ -80,7 +80,10 @@ class _FilingState extends State<_FilingPage> {
     try {
       final bytes = demo
           ? await compute(practiceImage, example)
-          : await channel.invokeMethod<Uint8List>('chooseScreenshot');
+          : await channel.invokeMethod<Uint8List>(
+              'chooseScreenshot',
+              screenshots ? 'screenshots' : null,
+            );
       if (!mounted || bytes == null) return;
       final safe = await compute(preparePicture, bytes);
       if (!mounted) return;
@@ -89,11 +92,16 @@ class _FilingState extends State<_FilingPage> {
     } on PlatformException catch (e) {
       error = switch (e.code) {
         'permission' => 'Allow access to selected fictional photos in Settings, then try again.',
-        'local' => 'Choose an allowed PNG or JPEG stored on this phone. On Android, use the device storage side menu.',
+        'large' => 'This image exceeds 12 MB. Choose a smaller screenshot.',
+        'local' =>
+          Platform.isAndroid
+              ? 'This source is unavailable offline. Tap Open Screenshots folder or browse device storage → DCIM → Screenshots.'
+              : 'Select an allowed image stored on this phone.',
+        'file' => 'The device could not read this file. Check that it opens on this phone in airplane mode.',
         _ => 'Cannot open this local image. Try another screenshot.',
       };
     } catch (_) {
-      error = 'Choose a single PNG or JPEG up to 12 MB and 12 megapixels. Long screenshots may need trimming first.';
+      error = 'Choose a still PNG, JPEG or WebP up to 12 MB and 12 megapixels, with no side over 6,000 pixels. Trim long screenshots first.';
     } finally {
       if (mounted) setState(() => progress = null);
     }
@@ -209,15 +217,23 @@ class _FilingState extends State<_FilingPage> {
     _panel([
       const Text('From this phone', style: _strong),
       const SizedBox(height: 6),
-      const Text('English · INR · PNG or JPEG', style: _small),
+      const Text('English · INR · PNG, JPEG or WebP', style: _small),
       _gap,
       Text(
         Platform.isIOS
             ? 'Grant access only to selected pictures. Pick a local screenshot you allowed.'
-            : 'Select the local Pictures or Screenshots folder from device storage.',
+            : 'Choose an image on this phone. Look in Pictures or DCIM → Screenshots.',
       ),
       _gap,
       action('Choose local image', () => choose(false)),
+      if (Platform.isAndroid) ...[
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.folder_outlined),
+          onPressed: busy ? null : () => choose(false, screenshots: true),
+          label: const Text('Open Screenshots folder'),
+        ),
+      ],
     ]),
     _gap,
     _panel([
