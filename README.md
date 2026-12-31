@@ -41,6 +41,14 @@ These checks open the app, save the sample, recreate the app controller, read th
 
 A physical iPhone needs a signed device build. A simulator app cannot be installed on an iPhone. For local development select a signing team and unique application identifier in Xcode. Test serving and joining on physical devices. A simulator cannot validate the real Wi-Fi permission flow.
 
+## Scheduled iOS retries
+
+**Retry iOS trial** checks GitHub Actions every three hours at 00:17, 03:17 and so on in UTC. It also checks the result when **Mobile trial** finishes on `main`. Only a scheduled or manual retry can request another build. An active trial prevents a duplicate. Each retry requests just the iOS checks and alternates between the standard Apple silicon and Intel runners.
+
+Success requires the same Mac job on the current `main` commit to pass the build, iPhone 15 launch and integration tests. The workflow mentions the repository owner in one public GitHub issue with the commit and job link, then disables **Retry iOS trial**. The issue serves as a receipt if the workflow is interrupted. The regular push and pull request checks stay enabled.
+
+The retry workflow runs on GitHub without a local computer. Its token can read the repository, manage Actions and create issues. It never runs pull request code or downloads build artifacts. Use **Actions → Retry iOS trial** to stop the schedule manually. Run its decision tests with `node --test .github/scripts/ios-retry.test.mjs`.
+
 ## How this trial works
 
 - The app opens a single-use TLS connection on TCP port 47382 only during a user-initiated session. No broker, public discovery service, hosted database, bank connection or remote inference service is configured.

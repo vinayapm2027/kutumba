@@ -1,0 +1,47 @@
+name: Retry iOS trial
+
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Mobile trial]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/ios-retry.yml
+      - .github/scripts/ios-retry*.mjs
+
+permissions: {}
+concurrency:
+  group: ios-trial-retry
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    if: >-
+      github.ref == 'refs/heads/main' && !github.event.repository.fork &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.head_repository.full_name == github.repository &&
+         contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event)))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+      issues: write
+    steps:
+      # Use the controller on main. Never execute code or artifacts from the triggering run.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Test the retry and stopping rules
+        run: node --test .github/scripts/ios-retry.test.mjs
+      - name: Check simulator results and manage retries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/ios-retry.mjs

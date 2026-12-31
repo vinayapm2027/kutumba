@@ -9,6 +9,10 @@ on:
         type: choice
         options: [macos-15, macos-15-intel]
         default: macos-15
+      ios_only:
+        description: Run only the iOS checks
+        type: boolean
+        default: false
 permissions:
   contents: read
 env:
@@ -20,6 +24,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, "${{ inputs.mac == 'macos-15' && 'macos-15' || 'macos-15-intel' }}"]
+        exclude:
+          - os: "${{ inputs.ios_only && 'ubuntu-latest' || 'none' }}"
     runs-on: ${{ matrix.os }}
     concurrency:
       group: mobile-${{ github.ref }}-${{ matrix.os }}
