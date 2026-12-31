@@ -7,7 +7,10 @@ class _Editor extends StatefulWidget {
     this.imported,
     this.prefill = const {},
     this.suggestedKind,
+    this.reviewImage,
   });
+  // Preview is deliberately separate from the optional retained attachment.
+  final Uint8List? reviewImage;
   final Filing? imported;
   final Map<String, String> prefill;
   final RecordKind? suggestedKind;
@@ -249,6 +252,12 @@ class _EditorState extends State<_Editor> {
           'Review every suggestion. Add the owner and where to find the original.',
           style: _strong,
         ),
+        if (widget.reviewImage case final preview?)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.image_outlined),
+            onPressed: () => _showFilingImage(context, preview),
+            label: const Text('Check the edited image'),
+          ),
         _gap,
       ],
       if (widget.imported == null && widget.item?.filing?.jpeg != null)

@@ -2,11 +2,11 @@
 
 An offline financial inventory trial for two people on Android and iOS. Either person can add, find, edit and archive assets and liabilities. Both get a complete local copy of the last confirmed exchange. An owner label describes the holding and never limits either partner's access.
 
-**Fictional data only.** Version 0.4.1 adds English screenshot review for INR examples. Use 0.4.1 or later for the currency marker check. Use invented information, never real balances, account numbers, statements, credentials or contact details. Anyone who can open the trial on an unlocked device can read the inventory. Permanent device pairing, app unlock and independent security review are pending. The encrypted backup and restore features are experimental.
+**Fictional data only.** Version 0.4.2 adds a second reading of selected rupee amounts to English screenshot review. Use invented information, never real balances, account numbers, statements, credentials or contact details. Anyone who can open the trial on an unlocked device can read the inventory. Permanent device pairing, app unlock and independent security review are pending. The encrypted backup and restore features are experimental.
 
 ## Phase 4 · File a screenshot
 
-**Kutumba Filing** installs alongside the previous trial with a separate application identifier, private store and sync handshake. Keep both older apps intact. Pair only two 0.4 trials. This version accepts earlier portable backups on an empty installation. A file containing new screenshot data requires the 0.4 app or [updated offline reader](tools/recovery-reader.html).
+**Kutumba Filing** installs alongside the older Kutumba Trial with a separate application identifier, private store and sync handshake. Keep the older trial intact. Android builds of Filing from separate jobs can have different signing keys. Before replacing a Filing installation with records, verify backups and the offline reader. Pair only two 0.4 trials. This version accepts earlier portable backups on an empty installation. A file containing new screenshot data requires the 0.4 app or [updated offline reader](tools/recovery-reader.html).
 
 1. Install the trial and turn off internet access before first launch. Open **File a screenshot**. Use **Try this example** for a fixed deposit, credit card, home loan, investment portfolio or mutual fund. The sample pixels go through the same native reader as your selected image.
 2. Try a new, fictional local PNG or JPEG with **Choose local image**. Android accepts the system local storage provider. Use the device storage side menu. On iOS, allow selected photos and choose an authorized on-device image. A cloud-only, unavailable, animated, oversize or unsupported image can be rejected. No camera, PDF or live account connection is included. The trial limits inputs to 12 MB, 12 megapixels and 6,000 pixels on either side.
@@ -16,7 +16,9 @@ An offline financial inventory trial for two people on Android and iOS. Either p
 6. Import the same file again. Its fingerprint should prevent a second local copy, including after archiving. Different crops or re-encoded originals may have different fingerprints. Compare possible matches. If two partners link identical bytes to different existing holdings while offline, both are flagged for review after sync.
 7. Sync to the other 0.4 phone on private Wi-Fi. Reopen the attachment offline. Verify two USB copies and try a restore on an empty test installation. Check the same file in the offline reader. Repeat with image retention disabled.
 
-Amounts require a recognized INR, Rs or ₹ marker on the same line as the number. The value may also appear immediately below its label. In a fictional dark layout the English reader mistook ₹22,300 for 222,300. Without a recognizable currency marker the app now leaves that amount blank. Always check each digit and the institution against the image. Columns and symbols are unreliable.
+Amounts require a recognized INR, Rs or ₹ marker. The value may appear immediately below its label. If the main pass misses a currency sign, Kutumba looks for a distinct ₹ shape in the edited image and reads the adjacent digit strips separately on the phone. The extra pass needs an exact, unique numeric match between the two readings. Unclear shapes, too many values, low confidence, repeated numbers or conflicting digits can leave a field empty. For example, ₹22,300 once read as 222,300. The app never automatically removes that extra digit. This check does not establish the accuracy of a proposed number or name.
+
+Use **Check the edited image** on the record form to zoom in before entering any missing value. This also works with image retention off. The additional strips are temporary and never included in the inventory, a sync or a backup.
 
 The app runs [Tesseract4Android](https://github.com/adaptech-cz/Tesseract4Android/tree/4.9.0) with the bundled [English LSTM model](https://github.com/tesseract-ocr/tessdata_fast) on Android and [Apple Vision](https://developer.apple.com/documentation/vision/vnrecognizetextrequest) on iOS. An English label parser separates balances from instalments, credit limits from debt, and current values from invested cost. Inference runs locally. No generative service, remote model, user analytics or external recognition endpoint is configured. The Android build includes the corresponding Tesseract, Leptonica, PNG and JPEG notices under assets/ocr-notices. The English model is distributed under Apache 2.0.
 
@@ -64,7 +66,7 @@ Android build machines also need Node 22+ for the pinned OCR downloads. The prep
     flutter test --no-pub test/ui_test.dart
     flutter build apk --release --target-platform android-arm64
 
-The Offline Android integration workflow disables Wi-Fi and cellular data and enables airplane mode in a disposable Android 15 emulator before the first app launch. It exercises device protection, loopback exchange, recovery and the native reader with five fictional screenshots. Phone storage permissions, USB-C and real Wi-Fi exchange still require physical tests.
+The Offline Android integration workflow disables Wi-Fi and cellular data and enables airplane mode in a disposable Android 15 emulator before the first app launch. It exercises device protection, loopback exchange, recovery and the native reader with five fictional statements and a separate dark rupee example. Phone storage permissions, USB-C and real Wi-Fi exchange still require physical tests.
 
 The recovery drill requires Node.js 22 or later. It creates two temporary file copies, damages one, reopens the other, checks conflict preservation and exercises the exact HTML reader decoder using Web Crypto. It cannot test physical USB storage.
 

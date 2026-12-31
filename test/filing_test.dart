@@ -8,6 +8,10 @@ import 'package:kutumba/fictional.dart';
 import 'package:kutumba/filing.dart';
 import 'package:kutumba/inventory.dart';
 import 'package:kutumba/record.dart';
+import 'package:kutumba/rupees.dart';
+
+import 'printed_rupee.dart';
+
 import 'package:test/test.dart';
 
 FilingDraft read(String text) => suggestFields(text, confidence: 94);
@@ -146,6 +150,80 @@ void main() {
       read('Credit Card\nTotal amount due 14,150')['paymentAmount'],
       isEmpty,
     );
+  });
+
+  test(
+    'recognize detached rupee signs in light and dark images after redaction',
+    () {
+      for (final dark in [true, false]) {
+        final input = printedRupee(dark: dark);
+        final jpg = cropPicture(input, const Area.all(), []);
+        final strips = rupeeStrips(jpg);
+        expect(strips, hasLength(1));
+        final region = img.decodeJpg(strips.single)!;
+        expect(region.width, greaterThan(120));
+        expect(region.height, lessThan(70));
+        final redacted = cropPicture(input, const Area.all(), [
+          const Area(0, .50, .175, 1),
+        ]);
+        expect(rupeeStrips(redacted), isEmpty);
+      }
+      expect(
+        rupeeStrips(
+          cropPicture(printedRupee(omitBar: true), const Area.all(), []),
+        ),
+        isEmpty,
+      );
+      for (final name in examples.keys) {
+        expect(
+          rupeeStrips(cropPicture(practiceImage(name), const Area.all(), [])),
+          isEmpty,
+        );
+      }
+    },
+  );
+  test('a separate reading must agree exactly, including the first digit', () {
+    FilingDraft scan(String row, List<String> amounts, {int confidence = 93}) =>
+        suggestFields(
+          'Home Loan\n$row',
+          confidence: confidence,
+          visualAmounts: amounts,
+        );
+    const values = ['14,59,150', '22,300'];
+    final d = scan(
+      'Principal outstanding\n%14,59,150\nMonthly EMI 222,300',
+      values,
+    );
+    expect(d['amount'], '1459150');
+    expect(
+      scan('Principal outstanding\n= 14,59,150', values)['amount'],
+      '1459150',
+    );
+    expect(scan('Loan ending 1234', ['1234'])['reference'], '1234');
+    expect(scan('Principal outstanding\n= 14,59,150', [])['amount'], isEmpty);
+    expect(d['paymentAmount'], isEmpty);
+    expect(d.notes.join(' '), contains('second reading'));
+    expect(scan('Monthly EMI 22,300', values)['paymentAmount'], '22300');
+    for (final row in [
+      'Monthly EMI 22,310',
+      'Monthly EMI -22,300',
+      'Monthly EMI 22,300 USD',
+      'Monthly EMI 22,300\nPaid 22,300',
+      'Monthly EMI 222,300',
+      'Monthly EMI 22,300.50',
+    ]) {
+      expect(scan(row, values)['paymentAmount'], isEmpty, reason: row);
+    }
+    expect(
+      scan('Monthly EMI 22,300', values, confidence: 78)['paymentAmount'],
+      isEmpty,
+    );
+    expect(
+      scan('Monthly EMI 22,300', ['22,300', '22,300'])['paymentAmount'],
+      isEmpty,
+    );
+    expect(scan('Monthly EMI %22,300', [])['paymentAmount'], isEmpty);
+    expect(scan('Interest rate 22,300', values)['paymentAmount'], isEmpty);
   });
 
   test('unsupported or ambiguous values are left empty', () {

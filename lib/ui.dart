@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show compute;
 import 'document.dart';
 import 'fictional.dart';
 import 'filing.dart';
+import 'statement_reader.dart';
 import 'backup.dart';
 import 'backup_io.dart';
 

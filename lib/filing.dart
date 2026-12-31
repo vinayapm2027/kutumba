@@ -142,13 +142,73 @@ Iterable<String> _readRows(List<String> lines, RecordKind? kind) sync* {
   }
 }
 
-FilingDraft suggestFields(String text, {required int confidence}) {
+// These values come only from a physical ₹ shape followed by a separate
+// high-confidence reading of the digit strip. Never infer a rupee from a
+// percent sign, delete a leading digit, or use substring matching.
+String _checkSymbol(String line, Set<String> known) {
+  if (known.isEmpty) return line;
+  final m = RegExp(r'(?:^|[\s:=])([%=]?\s*(\d[\d,]*(?:\.\d{1,2})?))$')
+      .firstMatch(line);
+  if (m == null || !known.contains(m[2])) return line;
+  final before = line.substring(0, line.length - m[1]!.length);
+  if (before.isNotEmpty &&
+      RegExp(
+        r'(?:[+\-−–—₹%]|\b(?:INR|Rs\.?))\s*$',
+        caseSensitive: false,
+      ).hasMatch(before)) {
+    return line;
+  }
+  if (before.isNotEmpty) {
+    final prefix = before.trim().replaceFirst(RegExp(r'[:=]$'), '').trim();
+    if (![..._amounts.values, ..._payments.values].any(
+      (labels) => RegExp(
+        '^(?:$labels)'
+        r'$',
+        caseSensitive: false,
+      ).hasMatch(prefix),
+    )) {
+      return line;
+    }
+  }
+  final digits = m[2]!;
+  return '$before₹$digits';
+}
+
+FilingDraft suggestFields(
+  String text, {
+  required int confidence,
+  List<String> visualAmounts = const [],
+}) {
+  final checked = <String>{};
+  if (confidence >= 80 &&
+      visualAmounts.isNotEmpty &&
+      visualAmounts.length <= 4) {
+    final full = RegExp(r'\d[\d,]*(?:\.\d+)?')
+        .allMatches(text)
+        .map((m) => m[0]!)
+        .toList();
+    for (final amount in visualAmounts) {
+      if (amount.isEmpty ||
+          decimalAmount(amount) == null ||
+          visualAmounts.where((n) => n == amount).length != 1 ||
+          full.where((n) => n == amount).length != 1) {
+        continue;
+      }
+      checked.add(amount);
+    }
+  }
+  final verified = <String>{};
   final lines = text
       .split(RegExp(r'[\n\r]+'))
       .map((l) => l.trim().replaceAll(RegExp(r'\s+'), ' '))
       .where((s) => s.isNotEmpty)
       // An unreadably long row must still break adjacency.
-      .map((s) => s.length <= 180 ? s : '')
+      .map((s) {
+        if (s.length > 180) return '';
+        final line = _checkSymbol(s, checked);
+        if (line != s) verified.add(line);
+        return line;
+      })
       .take(200)
       .toList();
   final hits = <RecordKind, String>{};
@@ -268,6 +328,15 @@ FilingDraft suggestFields(String text, {required int confidence}) {
       final match = _money.firstMatch(tail);
       add(pair.key, match == null ? null : decimalAmount(match[1]!), line);
     }
+  }
+  if (found.entries.any(
+    (e) =>
+        amountFields.contains(e.key) &&
+        verified.any((row) => e.value.evidence.endsWith(row)),
+  )) {
+    warnings.add(
+      'A second reading matched the digits beside ₹. Compare them with the edited image.',
+    );
   }
   if (kind != null && !found.containsKey('amount')) {
     warnings.add(

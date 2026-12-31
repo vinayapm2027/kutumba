@@ -15,6 +15,8 @@ import 'package:kutumba/backup.dart';
 import 'package:kutumba/backup_io.dart';
 import 'package:kutumba/ui.dart';
 
+import 'printed_rupee.dart';
+
 class _FakeFiles extends BackupFiles {
   Uint8List? bytes;
   @override
@@ -216,6 +218,49 @@ void main() {
       expect(find.text('Already filed'), findsOneWidget);
       expect(c.records, hasLength(1));
       expect(calls, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'double reading uses only cropped digits and keeps a details-only preview transient',
+    (tester) async {
+      const channel = MethodChannel('kutumba/trial');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final pixels = printedRupee();
+      final sizes = <int>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'chooseScreenshot') return pixels;
+        expect(call.method, 'readScreenshot');
+        sizes.add((call.arguments as Uint8List).length);
+        return {
+          'text': sizes.length == 1
+              ? 'Home Loan\nPrincipal outstanding\n%14,59,150'
+              : '14,59,150\n',
+          'confidence': 92,
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final c = _Trial();
+      await tester.pumpWidget(KutumbaApp(controller: c));
+      await _tap(tester, 'File a screenshot');
+      await _imageAction(tester, 'Choose local image');
+      await _imageAction(tester, 'Read on this phone');
+      expect(sizes, hasLength(2));
+      expect(sizes.last, lessThan(sizes.first));
+      await _tap(tester, 'Balance or value · ₹14,59,150');
+      await _tap(tester, 'Review record');
+      await _tap(tester, 'Check the edited image');
+      expect(find.text('Image preview'), findsOneWidget);
+      await _tap(tester, 'Back');
+      await _write(tester, 0, 'Practice');
+      await _write(tester, 1, 'Joint');
+      await _write(tester, 2, 'Desk');
+      await _tap(tester, 'Save record');
+      expect(c.records, isEmpty);
+      await _tap(tester, 'Confirm and save');
+      expect(c.records.single['amount'], '1459150');
+      expect(c.records.single.filing!.jpeg, isNull);
       expect(tester.takeException(), isNull);
     },
   );

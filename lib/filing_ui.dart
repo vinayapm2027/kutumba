@@ -3,6 +3,19 @@ part of 'ui.dart';
 Uint8List _crop((Uint8List, Area, List<Area>) task) =>
     cropPicture(task.$1, task.$2, task.$3);
 
+void _showFilingImage(BuildContext context, Uint8List edited) {
+  _open(
+    context,
+    (_) => _Page([
+      _title('Image preview'),
+      InteractiveViewer(
+        maxScale: 7,
+        child: Image.memory(edited, semanticLabel: 'Edited screenshot'),
+      ),
+    ]),
+  );
+}
+
 class _FilingPage extends StatefulWidget {
   const _FilingPage(this.c);
   final TrialController c;
@@ -99,28 +112,13 @@ class _FilingState extends State<_FilingPage> {
       timer
         ..reset()
         ..start();
-      Map<String, dynamic>? response;
-      try {
-        response = await channel.invokeMapMethod<String, dynamic>(
-          'readScreenshot',
-          bytes,
-        );
-      } on PlatformException {
-        // A failed reader still permits manual entry and a reviewed attachment.
-      } on MissingPluginException {
-        response = null;
-      } finally {
-        timer.stop();
-      }
+      final result = await readLocalStatement(bytes, active: () => mounted);
+      timer.stop();
       if (!mounted) return;
-      final text = response?['text'] as String? ?? '';
-      final data = suggestFields(
-        text,
-        confidence: response?['confidence'] as int? ?? 0,
-      );
+      final data = result.draft;
       duration =
           '${(timer.elapsedMilliseconds / 1000).toStringAsFixed(1)} s · On this phone';
-      if (text.trim().isEmpty) error = 'No readable text. Try a clearer crop or enter the details yourself.';
+      if (!result.hasText) error = 'No readable text. Try a clearer crop or enter the details yourself.';
       draft = data;
       jpeg = bytes;
       checked.clear();
@@ -192,6 +190,7 @@ class _FilingState extends State<_FilingPage> {
           imported: filing,
           prefill: suggested,
           suggestedKind: data.kind,
+          reviewImage: jpeg,
         ),
       ),
     );
@@ -345,16 +344,7 @@ class _FilingState extends State<_FilingPage> {
         ),
         _gap,
         InkWell(
-          onTap: () => _open(
-            context,
-            (_) => _Page([
-              _title('Image preview'),
-              InteractiveViewer(
-                maxScale: 7,
-                child: Image.memory(jpeg!, semanticLabel: 'Edited screenshot'),
-              ),
-            ]),
-          ),
+          onTap: () => _showFilingImage(context, jpeg!),
           child: Image.memory(
             jpeg!,
             height: 210,

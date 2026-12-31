@@ -5,7 +5,10 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:kutumba/record.dart';
 import 'package:kutumba/document.dart';
-import 'package:kutumba/filing.dart';
+import 'package:kutumba/statement_reader.dart';
+
+import '../test/printed_rupee.dart';
+
 import 'package:kutumba/fictional.dart';
 
 import 'package:flutter/widgets.dart';
@@ -231,7 +234,6 @@ void main() {
     (tester) async {
       app.main();
       await _waitFor(tester, 'Start here');
-      const channel = MethodChannel('kutumba/trial');
       for (final (name, kind, value) in [
         ('Home loan', RecordKind.loan, '1842600'),
         ('Mutual fund', RecordKind.investment, '359620'),
@@ -242,18 +244,21 @@ void main() {
         ],
       ]) {
         final jpg = cropPicture(practiceImage(name), const Area.all(), []);
-        final result = await channel.invokeMapMethod<String, dynamic>(
-          'readScreenshot',
+        final fields = (await readLocalStatement(
           jpg,
-        );
-        final fields = suggestFields(
-          result!['text'] as String,
-          confidence: result['confidence'] as int,
-        );
+          active: () => true,
+        )).draft;
         expect(fields.kind, kind, reason: name);
         expect(fields['amount'], value, reason: name);
         if (kind == RecordKind.card) expect(fields['paymentAmount'], '12800');
         if (kind == RecordKind.loan) expect(fields['paymentAmount'], '26400');
+      }
+      if (Platform.isAndroid) {
+        final input = cropPicture(printedRupee(), const Area.all(), []);
+        final result = await readLocalStatement(input, active: () => true);
+        expect(result.draft.kind, RecordKind.loan);
+        expect(result.draft['amount'], '1459150', reason: 'Dark rupee loan');
+        expect(result.draft.notes.join(' '), contains('second reading'));
       }
     },
   );
