@@ -124,10 +124,34 @@ void main() {
     },
   );
 
+  test('a misread rupee sign must never become a leading digit', () {
+    final bad = suggestFields(
+      'Home loan\nPrincipal outstanding\n%14,59,150\nMonthly EMI 222,300\nDue date 19 May 2027',
+      confidence: 99,
+    );
+    expect(bad['amount'], isEmpty);
+    expect(bad['paymentAmount'], isEmpty);
+    expect(bad['due'], '2027-05-19');
+    expect(bad.notes.join(' '), contains('mistake ₹ for a digit'));
+    expect(read('Loan\nMonthly EMI ₹22,300')['paymentAmount'], '22300');
+    expect(read('Loan\nMonthly EMI Rs.22,300')['paymentAmount'], '22300');
+    expect(read('Loan\nMonthly EMI 22,300 INR')['paymentAmount'], '22300');
+    expect(read('Loan\nMonthly EMI 22,300')['paymentAmount'], isEmpty);
+    expect(
+      read('Loan\nMonthly EMI 2,22,300\nEMI INR 22,300')['paymentAmount'],
+      isEmpty,
+    );
+    expect(read('Portfolio\nCurrent value 95,380')['amount'], isEmpty);
+    expect(
+      read('Credit Card\nTotal amount due 14,150')['paymentAmount'],
+      isEmpty,
+    );
+  });
+
   test('unsupported or ambiguous values are left empty', () {
     for (final text in [
       'Fixed deposit\nPrincipal amount: ₹2,5O,000',
-      'Loan\nOutstanding balance: 19,400\nPrincipal outstanding: 21,400',
+      'Loan\nOutstanding balance: INR 19,400\nPrincipal outstanding: INR 21,400',
       'Credit Card\nCurrent outstanding: £300',
       'Loan\nLoan outstanding: INR 8,20,000\nCredit Card',
       'Investment\nMarket value: ₹1,50,500.057',
@@ -146,7 +170,7 @@ void main() {
     );
     expect(read('Credit card\nCard 1234567890123456')['reference'], isEmpty);
     final d = suggestFields(
-      'Loan\nLoan ending 3256\nOutstanding balance: 41000\nDue date: 08 Mar 2027',
+      'Loan\nLoan ending 3256\nOutstanding balance: INR 41000\nDue date: 08 Mar 2027',
       confidence: 44,
     );
     expect(d['amount'], isEmpty);

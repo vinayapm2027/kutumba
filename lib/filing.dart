@@ -82,6 +82,9 @@ final _categories = <RecordKind, RegExp>{
   ),
   RecordKind.cash: RegExp(r'\bsavings account\b', caseSensitive: false),
 };
+// A reader can turn ₹22,300 into 222,300 with high confidence. A
+// well-formed number alone cannot establish that its first digit is real.
+final _rupees = RegExp(r'^(?:₹|rs\.?|inr)|\bINR$', caseSensitive: false);
 final _money = RegExp(
   r'^(?:(?:₹|rs\.?|inr)\s*)?([0-9][0-9,]*(?:\.\d{1,2})?)(?:\s*INR)?$',
   caseSensitive: false,
@@ -117,7 +120,6 @@ Iterable<String> _readRows(List<String> lines, RecordKind? kind) sync* {
   );
   final amountLabel = label(labels);
   final dateLabel = label('$_valuation|$_due');
-  final marked = RegExp(r'^(?:₹|rs\.?|inr)|\bINR$', caseSensitive: false);
   for (var i = 0; i < lines.length; i++) {
     final row = lines[i];
     if (i + 1 < lines.length) {
@@ -125,7 +127,7 @@ Iterable<String> _readRows(List<String> lines, RecordKind? kind) sync* {
       final more = i + 2 < lines.length ? lines[i + 2] : '';
       if ((labels.isNotEmpty &&
               amountLabel.hasMatch(row) &&
-              marked.hasMatch(value) &&
+              _rupees.hasMatch(value) &&
               _money.hasMatch(value) &&
               !_money.hasMatch(more)) ||
           (dateLabel.hasMatch(row) &&
@@ -256,13 +258,20 @@ FilingDraft suggestFields(String text, {required int confidence}) {
           RegExp(r'^(?:due|date)\b', caseSensitive: false).hasMatch(tail)) {
         continue;
       }
+      if (!_rupees.hasMatch(tail)) {
+        skip(pair.key);
+        warnings.add(
+          'The reader can mistake ₹ for a digit. Check unmarked amounts yourself.',
+        );
+        continue;
+      }
       final match = _money.firstMatch(tail);
       add(pair.key, match == null ? null : decimalAmount(match[1]!), line);
     }
   }
   if (kind != null && !found.containsKey('amount')) {
     warnings.add(
-      'No clear balance or current value. Leave it blank if unknown.',
+      'No clear balance or current value with INR, Rs or ₹. Check manually.',
     );
   }
   if (kind == RecordKind.investment) {

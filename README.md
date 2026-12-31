@@ -2,7 +2,7 @@
 
 An offline financial inventory trial for two people on Android and iOS. Either person can add, find, edit and archive assets and liabilities. Both get a complete local copy of the last confirmed exchange. An owner label describes the holding and never limits either partner's access.
 
-**Fictional data only.** Version 0.4 adds English screenshot review for INR examples. Use invented information, never real balances, account numbers, statements, credentials or contact details. Anyone who can open the trial on an unlocked device can read the inventory. Permanent device pairing, app unlock and independent security review are pending. The encrypted backup and restore features are experimental.
+**Fictional data only.** Version 0.4.1 adds English screenshot review for INR examples. Use 0.4.1 or later for the currency marker check. Use invented information, never real balances, account numbers, statements, credentials or contact details. Anyone who can open the trial on an unlocked device can read the inventory. Permanent device pairing, app unlock and independent security review are pending. The encrypted backup and restore features are experimental.
 
 ## Phase 4 · File a screenshot
 
@@ -16,7 +16,7 @@ An offline financial inventory trial for two people on Android and iOS. Either p
 6. Import the same file again. Its fingerprint should prevent a second local copy, including after archiving. Different crops or re-encoded originals may have different fingerprints. Compare possible matches. If two partners link identical bytes to different existing holdings while offline, both are flagged for review after sync.
 7. Sync to the other 0.4 phone on private Wi-Fi. Reopen the attachment offline. Verify two USB copies and try a restore on an empty test installation. Check the same file in the offline reader. Repeat with image retention disabled.
 
-For a value on the line immediately below its label, include an explicit rupee marker such as INR. Crop to one holding. Columns and unlabeled numbers can be ambiguous.
+Amounts require a recognized INR, Rs or ₹ marker on the same line as the number. The value may also appear immediately below its label. In a fictional dark layout the English reader mistook ₹22,300 for 222,300. Without a recognizable currency marker the app now leaves that amount blank. Always check each digit and the institution against the image. Columns and symbols are unreliable.
 
 The app runs [Tesseract4Android](https://github.com/adaptech-cz/Tesseract4Android/tree/4.9.0) with the bundled [English LSTM model](https://github.com/tesseract-ocr/tessdata_fast) on Android and [Apple Vision](https://developer.apple.com/documentation/vision/vnrecognizetextrequest) on iOS. An English label parser separates balances from instalments, credit limits from debt, and current values from invested cost. Inference runs locally. No generative service, remote model, user analytics or external recognition endpoint is configured. The Android build includes the corresponding Tesseract, Leptonica, PNG and JPEG notices under assets/ocr-notices. The English model is distributed under Apache 2.0.
 
