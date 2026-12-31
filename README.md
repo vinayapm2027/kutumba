@@ -43,6 +43,8 @@ On GitHub Actions, the simulator first launches the ordinary app. A separate tes
 
 A physical iPhone needs a signed device build. A simulator app cannot be installed on an iPhone. For local development select a signing team and unique application identifier in Xcode. Test serving and joining on physical devices. A simulator cannot validate the real Wi-Fi permission flow.
 
+To prepare a device build for local signing, choose **Actions → iPhone trial package → Run workflow** on a reviewed commit. Download `iphone-arm64-unsigned` within seven days and extract the outer ZIP once to get `Kutumba-Trial-iphoneos.ipa`. The workflow checks the iPhone platform, ARM64 binaries and sample statement. You must sign the IPA locally before it can run. Keep Apple credentials, certificates and provisioning profiles off GitHub.
+
 ## Scheduled iOS retries
 
 **Retry iOS trial** checks GitHub Actions every three hours at 00:17, 03:17 and so on in UTC. It also checks the result when **Mobile trial** finishes on `main`. Only a scheduled or manual retry can request another build. An active trial prevents a duplicate. Each retry requests just the iOS checks and alternates between the standard Apple silicon and Intel runners.
