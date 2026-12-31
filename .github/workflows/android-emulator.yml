@@ -34,7 +34,9 @@ jobs:
         run: |
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           image='system-images;android-35;default;x86_64'
-          "$tools/sdkmanager" --install emulator "$image" > "$RUNNER_TEMP/sdk.log"
+          "$tools/sdkmanager" --install platform-tools emulator "$image" > "$RUNNER_TEMP/sdk.log"
+          "$ANDROID_HOME/platform-tools/adb" version
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           echo no | "$tools/avdmanager" create avd -n kutumba -k "$image"
       - name: Start offline and exercise storage, exchange, restore and all five screenshots
         timeout-minutes: 15
