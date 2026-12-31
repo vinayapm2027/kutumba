@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kutumba/controller.dart';
 import 'package:kutumba/sample.dart';
+import 'package:kutumba/record.dart';
 import 'package:kutumba/ui.dart';
 
 class _Trial extends ChangeNotifier implements TrialController {
@@ -29,6 +30,20 @@ class _Trial extends ChangeNotifier implements TrialController {
   @override
   String error = 'Trial interrupted';
   int cancellations = 0;
+  final manual = <FamilyRecord>[];
+  @override
+  List<FamilyRecord> get records => [
+    if (hasLoan) FamilyRecord.example,
+    ...manual,
+  ];
+  @override
+  Future<bool> saveRecord(FamilyRecord item) async {
+    manual.removeWhere((old) => old.id == item.id);
+    manual.add(item);
+    pending = true;
+    show(TrialStage.home);
+    return true;
+  }
 
   void show(TrialStage value) {
     stage = value;
@@ -84,7 +99,119 @@ Future<void> _tap(WidgetTester tester, String text) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _write(WidgetTester tester, int index, String value) async {
+  final field = find.byType(EditableText).at(index);
+  await tester.ensureVisible(field);
+  await tester.pumpAndSettle();
+  await tester.enterText(field, value);
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets(
+    'Add, find, edit, archive and restore an individually owned asset',
+    (tester) async {
+      final c = _Trial();
+      await tester.pumpWidget(KutumbaApp(controller: c));
+      await _tap(tester, 'Add record');
+      await _tap(tester, 'Save record');
+      expect(find.text('Enter owner'), findsOneWidget);
+      expect(c.records, isEmpty);
+      await _write(tester, 0, 'Reserve');
+      await _write(tester, 1, 'Asha');
+      await _write(tester, 2, 'Green folder');
+      await _write(tester, 3, 'Oak Demo');
+      await _write(tester, 4, '0008');
+      await _write(tester, 5, '25,000.50');
+      await _tap(tester, 'Save record');
+      expect(c.records.single['amount'], '25000.50');
+      expect(find.textContaining('25,000'), findsNothing);
+      await _write(tester, 0, 'missing');
+      expect(find.text('Reserve'), findsNothing);
+      await _write(tester, 0, 'asha oak 0008');
+      await _tap(tester, 'Reserve');
+      expect(find.text('₹25,000.50'), findsOneWidget);
+      await _tap(tester, 'Edit record');
+      await _write(tester, 2, 'Safe');
+      await _tap(tester, 'Save record');
+      await _tap(tester, 'Reserve');
+      expect(find.text('Safe'), findsOneWidget);
+      await _tap(tester, 'Archive record');
+      await _tap(tester, 'Confirm');
+      await _tap(tester, 'Archived');
+      await _tap(tester, 'Reserve');
+      await _tap(tester, 'Restore record');
+      await _tap(tester, 'Confirm');
+      expect(c.records.single.archived, isFalse);
+      expect(find.text('Reserve'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'A manually entered card payment comes before the later sample loan',
+    (tester) async {
+      final c = _Trial();
+      await c.addSample();
+      await tester.pumpWidget(KutumbaApp(controller: c));
+      await _tap(tester, 'Add record');
+      await _tap(tester, 'Deposit');
+      await _tap(tester, 'Credit card');
+      await _write(tester, 0, 'Travel card');
+      await _write(tester, 1, 'Joint');
+      await _write(tester, 2, 'Red file');
+      await _write(tester, 5, '45000');
+      await _write(tester, 7, '3500');
+      await _write(tester, 8, '2027-02-30');
+      await _tap(tester, 'Save record');
+      expect(find.textContaining('valid date'), findsOneWidget);
+      await _write(tester, 8, '2027-01-01');
+      await _write(tester, 9, 'Standing order');
+      await _tap(tester, 'Save record');
+      expect(find.text('₹3,500'), findsNothing);
+      await _tap(tester, 'Start here');
+      expect(find.text('₹3,500'), findsOneWidget);
+      expect(find.text('₹45,000'), findsNothing);
+      expect(find.text('Red file'), findsOneWidget);
+      expect(find.text('Standing order'), findsOneWidget);
+      expect(find.text(SampleLoan.name), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Large type, shared visibility and review survive a small screen',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final c = _Trial();
+      final item = FamilyRecord(
+        id: newRecordId(),
+        kind: RecordKind.deposit,
+        values: {'name': 'Trip fund', 'owner': 'Asha', 'location': 'Desk'},
+      );
+      c.manual.addAll([
+        item.revise(archive: true),
+        item.revise(values: {...item.fields, 'location': 'Shelf'}),
+      ]);
+      await tester.pumpWidget(KutumbaApp(controller: c));
+      await _tap(tester, 'Review');
+      await _tap(tester, 'Trip fund');
+      expect(find.text('Desk'), findsOneWidget);
+      expect(find.text('Shelf'), findsOneWidget);
+      final keep = find.text('Keep this version').last;
+      await tester.ensureVisible(keep);
+      await tester.pumpAndSettle();
+      await tester.tap(keep);
+      await tester.pumpAndSettle();
+      await _tap(tester, 'Confirm');
+      expect(c.records.single['location'], 'Shelf');
+      await _tap(tester, 'Add record');
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('Emergency actions have accessible labels and touch targets', (
     tester,
   ) async {

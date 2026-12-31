@@ -1,11 +1,22 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:kutumba/record.dart';
 
 import 'package:test/test.dart';
 import 'package:kutumba/inventory.dart';
 import 'package:kutumba/nearby.dart';
 import 'package:kutumba/sample.dart';
+
+// Platform encryption is exercised separately on the device.
+class _FixtureCodec implements FileProtection {
+  @override
+  Future<Uint8List> seal(Uint8List bytes) async => bytes;
+  @override
+  Future<Uint8List> open(Uint8List bytes) async => bytes;
+}
 
 void main() {
   final fixture = Inventory.sample(
@@ -20,8 +31,14 @@ void main() {
 
   setUp(() async {
     folder = await Directory.systemTemp.createTemp('kutumba-trial-test');
-    hostStore = TrialStore(() => Directory('${folder.path}/one').create());
-    guestStore = TrialStore(() => Directory('${folder.path}/two').create());
+    hostStore = TrialStore(
+      () => Directory('${folder.path}/one').create(),
+      _FixtureCodec(),
+    );
+    guestStore = TrialStore(
+      () => Directory('${folder.path}/two').create(),
+      _FixtureCodec(),
+    );
     final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = probe.port;
     await probe.close();
@@ -199,6 +216,76 @@ void main() {
         expect(sameNetwork(local, InternetAddress(peer)), isFalse);
       }
       expect(InternetAddress.tryParse('example.com'), isNull);
+    },
+  );
+  final deposit = FamilyRecord(
+    id: newRecordId(),
+    kind: RecordKind.deposit,
+    values: {
+      'name': 'Rainy day',
+      'location': 'Green folder',
+      'owner': 'Asha',
+      'institution': 'Oak Demo',
+      'amount': '25000.25',
+    },
+  );
+  final credit = FamilyRecord(
+    id: newRecordId(),
+    kind: RecordKind.card,
+    values: {
+      'name': 'Everyday',
+      'location': 'Box',
+      'owner': 'Joint',
+      'due': '2027-01-03',
+      'paymentAmount': '250',
+    },
+  );
+  test('two manual records cross TLS without the public fixture, reopen and acknowledge', () async {
+    final out = await sync(
+      const Inventory.empty().put(deposit),
+      const Inventory.empty().put(credit),
+    );
+    for (final inv in [
+      ...out,
+      await hostStore.read(),
+      await guestStore.read(),
+    ]) {
+      expect(inv.hasLoan, isFalse);
+      expect(
+        inv.records.map((e) => e.name),
+        unorderedEquals(['Rainy day', 'Everyday']),
+      );
+      expect(inv.receipt, out.first.receipt);
+      expect(inv.pending, isFalse);
+      expect(inv.lastSync, isNotNull);
+    }
+  });
+  test('a rejected local save cannot mark a manual edit delivered', () async {
+    final first = fixture.put(deposit);
+    await hostStore.save(first);
+    await expectLater(
+      sync(first, const Inventory.empty().put(credit), diskFull: true),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect((await hostStore.read()).payload, first.payload);
+    expect((await hostStore.read()).pending, isTrue);
+  });
+  test(
+    'the public v1 sample migrates, and damaged v2 never falls back to it',
+    () async {
+      final one = await Directory('${folder.path}/one').create();
+      final old = File('${one.path}/kutumba-trial-v1.json');
+      final oldData = {...fixture.payload, 'schema': 1}..remove('records');
+      await old.writeAsString(
+        jsonEncode({'inventory': oldData, 'lastSync': null, 'pending': true}),
+      );
+      final migrated = await hostStore.read();
+      expect(migrated.hasLoan, isTrue);
+      await hostStore.save(migrated.put(deposit));
+      expect((await hostStore.read()).records.single.name, deposit.name);
+      await File('${one.path}/kutumba-inventory-v2.bin')
+          .writeAsString('broken');
+      await expectLater(hostStore.read(), throwsFormatException);
     },
   );
   test('a corrupt or unexpected record and attachment are rejected', () async {

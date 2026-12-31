@@ -9,7 +9,7 @@
 	<key>CFBundleDisplayName</key>
 	<string>Kutumba Trial</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Exchange the fictional loan and its statement directly with the other phone on this Wi-Fi network.</string>
+	<string>Share fictional family records and the sample statement directly with the other phone on this Wi-Fi network.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

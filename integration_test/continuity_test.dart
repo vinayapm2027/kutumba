@@ -1,5 +1,9 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:kutumba/record.dart';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -140,4 +144,39 @@ void main() {
       }
     },
   );
+  testWidgets('Protect a manual deposit and reject modified local data', (
+    tester,
+  ) async {
+    app.main();
+    await _waitFor(tester, 'Start here');
+    final folder = await Directory.systemTemp.createTemp('fictional-deposit');
+    try {
+      final record = FamilyRecord(
+        id: newRecordId(),
+        kind: RecordKind.deposit,
+        values: {
+          'name': 'Practice reserve',
+          'owner': 'Asha',
+          'location': 'Blue box',
+          'institution': 'Orchard Demo',
+        },
+      );
+      final store = TrialStore(() async => folder, app.DeviceProtection());
+      await store.save(const Inventory.empty().put(record));
+      final data = await folder.list().single as File;
+      final bytes = await data.readAsBytes();
+      expect(latin1.decode(bytes).contains('Practice reserve'), isFalse);
+      final reopened = await TrialStore(
+        () async => folder,
+        app.DeviceProtection(),
+      ).read();
+      expect(reopened.records.single.revision, record.revision);
+      expect(reopened.pending, isTrue);
+      bytes[bytes.length - 1] ^= 1;
+      await data.writeAsBytes(bytes, flush: true);
+      await expectLater(store.read(), throwsA(isA<PlatformException>()));
+    } finally {
+      await folder.delete(recursive: true);
+    }
+  });
 }

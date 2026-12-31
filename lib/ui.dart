@@ -2,7 +2,11 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'controller.dart';
+import 'record.dart';
 import 'sample.dart';
+
+part 'records_ui.dart';
+part 'editor.dart';
 
 const _jade = Color(0xff125a49);
 const _ink = Color(0xff162e29);
@@ -203,173 +207,47 @@ List<Widget> _home(BuildContext context, TrialController c) {
   return [
     Semantics(
       button: true,
-      child: _Hero(
-        onOpen: () =>
-            _open(context, (context) => _record(context, c, urgent: true)),
-      ),
-    ),
-    const SizedBox(height: 24),
-    const Text('Family records', style: _strong),
-    const SizedBox(height: 10),
-    if (c.hasLoan)
-      Semantics(
-        button: true,
-        child: Material(
-          color: Colors.white,
-          borderRadius: _radius,
-          child: InkWell(
-            borderRadius: _radius,
-            onTap: () => _open(context, (context) => _record(context, c)),
-            child: const Padding(
-              padding: EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    backgroundColor: _sand,
-                    child: Icon(Icons.home_outlined, color: _ochre),
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(SampleLoan.name, style: _strong),
-                        Text(
-                          '${SampleLoan.bank} · Due ${SampleLoan.due}',
-                          style: _small,
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(Icons.chevron_right, color: _dim),
-                ],
-              ),
-            ),
-          ),
-        ),
-      )
-    else
-      _panel([
-        const Text('No records on this phone yet.', style: _strong),
-        const SizedBox(height: 6),
-        const Text(
-          'Add the sample loan on one phone. Leave the other empty '
-          'and choose Sync now on both phones.',
-          style: _small,
-        ),
-        _gap,
-        FilledButton.icon(
-          onPressed: c.addSample,
-          icon: const Icon(Icons.add),
-          label: const Text('Add sample loan'),
-        ),
-      ]),
-    const Divider(height: 36, color: Color(0xffdde5dd)),
-    Text(
-      c.pending ? '1 change waiting here' : 'No changes waiting here',
-      style: _strong.copyWith(color: c.pending ? _ochre : _ink),
-    ),
-    Text(_lastSync(context, c), style: _small),
-    _gap,
-    FilledButton.tonalIcon(
-      onPressed: () async {
-        await _open(
-          context,
-          (_) => ListenableBuilder(
-            listenable: c,
-            builder: (context, _) =>
-                _Page(_exchange(context, c), step: c.stage),
-          ),
-        );
-        c.cancel();
-      },
-      icon: const Icon(Icons.sync_rounded),
-      label: const Text('Sync now'),
-    ),
-  ];
-}
-
-Widget _record(BuildContext context, TrialController c, {bool urgent = false}) {
-  if (!c.hasLoan) {
-    return _Page([
-      _title('Start here'),
-      const Text('This phone has no records yet.'),
-      _gap,
-      const Text(
-        'Go back and add the sample loan, or sync with the phone '
-        'that has it. Then come back here to find the next payment, '
-        'the original documents and who can help.',
-        style: _small,
-      ),
-    ]);
-  }
-  final image = c.statement;
-  return _Page([
-    _title(urgent ? 'Start here' : SampleLoan.name),
-    Text(
-      urgent
-          ? '${SampleLoan.name} · ${SampleLoan.reference}'
-          : '${SampleLoan.bank} · ${SampleLoan.reference}',
-      style: _small,
+      child: _Hero(onOpen: () => _open(context, (ctx) => _urgent(ctx, c))),
     ),
     _gap,
     _panel([
-      const Text(
-        'Next instalment · ${SampleLoan.due}',
-        style: TextStyle(color: _ochre),
+      Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            c.pending
+                ? (c.hasLoan && c.records.length == 1
+                      ? '1 change waiting here'
+                      : 'Changes waiting here')
+                : 'No changes waiting here',
+            style: _strong.copyWith(color: c.pending ? _ochre : _ink),
+          ),
+          FilledButton.tonalIcon(
+            onPressed: () async {
+              await _open(
+                context,
+                (_) => ListenableBuilder(
+                  listenable: c,
+                  builder: (context, _) =>
+                      _Page(_exchange(context, c), step: c.stage),
+                ),
+              );
+              c.cancel();
+            },
+            icon: const Icon(Icons.sync_rounded),
+            label: const Text('Sync now'),
+          ),
+        ],
       ),
-      const Text(
-        SampleLoan.instalment,
-        style: TextStyle(
-          fontSize: 25,
-          color: _ochre,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      const SizedBox(height: 6),
-      const Text(SampleLoan.payment, style: TextStyle(color: _ochre)),
-    ], color: _sand),
-    _gap,
-    _panel([
-      _field('Original documents', SampleLoan.location),
-      const Divider(height: 26),
-      _field('Who can help', SampleLoan.contact),
-      if (!urgent) ...[
-        const Divider(height: 26),
-        _field('Outstanding balance · ${SampleLoan.asOf}', SampleLoan.balance),
-      ],
+      Text(_lastSync(context, c), style: _small),
+      const Text('No recovery backup in this trial', style: _small),
     ]),
-    _gap,
-    if (image == null)
-      const Text('Statement unavailable on this phone.', style: _small)
-    else
-      FilledButton.tonalIcon(
-        icon: const Icon(Icons.description_outlined),
-        label: const Text('View statement'),
-        onPressed: () => _open(
-          context,
-          (_) => _Page([
-            _title('Loan statement'),
-            const Text('Sample image · Pinch to zoom', style: _small),
-            _gap,
-            InteractiveViewer(
-              maxScale: 5,
-              child: Image.memory(
-                image,
-                semanticLabel:
-                    '${SampleLoan.name}, ${SampleLoan.bank}, ${SampleLoan.reference}. '
-                    '${SampleLoan.balance} outstanding as of ${SampleLoan.asOf}. '
-                    '${SampleLoan.instalment} due ${SampleLoan.due}.',
-                errorBuilder: (_, _, _) =>
-                    const Text('The statement could not be opened.'),
-              ),
-            ),
-          ]),
-        ),
-      ),
-    _gap,
-    Text(_lastSync(context, c), style: _small),
-  ]);
+    const SizedBox(height: 24),
+    _Library(c),
+  ];
 }
 
 List<Widget> _busy(String label, {String hint = 'Keep Kutumba open.'}) => [
@@ -387,7 +265,7 @@ List<Widget> _exchange(BuildContext context, TrialController c) {
         _title('Sync nearby'),
         const Text(
           'Connect both phones to the same local Wi-Fi and keep both apps '
-          'open. The trial exchanges only the sample loan and statement.',
+          'open. Both people receive every saved record, including archived items and the sample statement if present. Use fictional data only.',
         ),
         _gap,
         _panel([
@@ -465,9 +343,9 @@ List<Widget> _exchange(BuildContext context, TrialController c) {
         _gap,
         _panel([
           Text(
-            c.hasLoan
-                ? 'Sample loan and statement on this phone'
-                : 'No sample loan to share yet',
+            _hasConflicts(c.records)
+                ? 'Copies saved. Review conflicting edits in Family records.'
+                : 'All exchanged records saved on this phone',
             style: _strong,
           ),
         ], color: _mint),

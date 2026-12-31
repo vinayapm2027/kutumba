@@ -13,9 +13,19 @@ Future<Directory> _storage() async {
   return Directory((await channel.invokeMethod<String>('directory'))!);
 }
 
+final class DeviceProtection implements FileProtection {
+  static const _channel = MethodChannel('kutumba/trial');
+  @override
+  Future<Uint8List> seal(Uint8List bytes) async =>
+      (await _channel.invokeMethod<Uint8List>('seal', bytes))!;
+  @override
+  Future<Uint8List> open(Uint8List bytes) async =>
+      (await _channel.invokeMethod<Uint8List>('open', bytes))!;
+}
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  final controller = TrialController(TrialStore(_storage));
+  final controller = TrialController(TrialStore(_storage, DeviceProtection()));
   runApp(KutumbaApp(controller: controller));
   unawaited(controller.load());
 }

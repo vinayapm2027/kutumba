@@ -10,7 +10,6 @@ import 'package:basic_utils/basic_utils.dart'
 import 'package:crypto/crypto.dart';
 
 import 'inventory.dart';
-import 'sample.dart';
 
 /// Narrow trial policy: only an IPv4 Wi-Fi interface on a private /24.
 /// Never resolve names, bind a wildcard address, or fall back to cellular.
@@ -60,9 +59,9 @@ final class InvalidPeer implements Exception {
   const InvalidPeer();
 }
 
-const _maxFrame = 120000;
+const _maxFrame = maxInventoryBytes;
 const _trialName = 'Kutumba Trial';
-const _hello = 'kutumba-trial-1/confirmed';
+const _hello = 'kutumba-trial-2/confirmed';
 
 String _displayCode(List<int> der) {
   final hex = sha256.convert(der).toString().toUpperCase();
@@ -307,7 +306,7 @@ class NearbySession {
       final combined = local.combine(other);
       _checkOpen();
       await persist(combined);
-      const receipt = 'stored/${SampleLoan.digest}';
+      final receipt = combined.receipt;
       await _write(receipt);
       if (await _read() != receipt) throw const InvalidPeer();
       _checkOpen();

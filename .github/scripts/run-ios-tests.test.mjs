@@ -25,7 +25,7 @@ function completed() {
 }
 
 test('accept a complete report from this launch for the actual continuity tests', () => {
-  assert.equal(cases.length, 2);
+  assert.equal(cases.length, 3);
   assert.deepEqual(verify(completed(), 'current'), cases);
 });
 

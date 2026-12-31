@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 const required = [
   'Save, reopen from native storage and read the emergency statement',
   'Exchange the bundled image between two TLS sessions on this device',
+  'Protect a manual deposit and reject modified local data',
 ];
 
 export function verify(report, run) {
@@ -58,7 +59,7 @@ async function runTests(device, app) {
           return;
         }
         if (report.run === run && report.phase === 'started' && !started) {
-          console.log('Flutter integration binding started. Waiting for both tests.');
+          console.log('Flutter integration binding started. Waiting for the integration tests.');
           started = true;
         }
       }
