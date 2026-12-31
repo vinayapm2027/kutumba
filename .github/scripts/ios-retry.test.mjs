@@ -58,6 +58,13 @@ test('only a full Mac pass posts a single mention and disables only the retry wo
   assert.deepEqual(writes[2], [disable, 'PUT', undefined]);
 });
 
+test('the standard macOS 26 fallback requires the same simulator checks', async () => {
+  const { check, job, writes } = fixture();
+  job.labels = ['macos-26'];
+  await check('workflow_run');
+  assert.deepEqual(writes.map(([path]) => path), ['/issues', disable]);
+});
+
 test('a launch alone, skipped tests, a failed step or Ubuntu never count as success', async () => {
   for (const change of [
     job => job.steps.pop(),

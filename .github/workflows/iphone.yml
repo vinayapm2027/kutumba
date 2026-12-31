@@ -5,7 +5,7 @@ on:
       mac:
         description: Standard macOS runner for the iPhone device build
         type: choice
-        options: [macos-15-intel, macos-15]
+        options: [macos-15-intel, macos-15, macos-26]
         default: macos-15-intel
 permissions:
   contents: read
@@ -15,7 +15,7 @@ env:
   DART_SUPPRESS_ANALYTICS: 'true'
 jobs:
   package:
-    runs-on: ${{ inputs.mac == 'macos-15' && 'macos-15' || 'macos-15-intel' }}
+    runs-on: ${{ inputs.mac == 'macos-26' && 'macos-26' || inputs.mac == 'macos-15' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -39,7 +39,7 @@ export async function reconcile(api, repo, event) {
     if (run.head_sha !== sha) continue;
     const { jobs } = await api('/actions/runs/' + run.id + '/jobs?filter=latest&per_page=100');
     for (const job of jobs) {
-      const mac = job.labels?.find(label => label === arm || label === intel);
+      const mac = job.labels?.find(label => label === arm || label === intel || label === 'macos-26');
       if (!mac) continue;
       lastMac ??= mac;
       if (!passed(job)) continue;

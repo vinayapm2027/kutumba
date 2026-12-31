@@ -57,7 +57,7 @@ With an iOS simulator booted, use its device ID to run the on-device checks.
 
     flutter test --no-pub -d <simulator-id> integration_test/continuity_test.dart
 
-The Mobile trial workflow uses a standard Intel Mac with iOS 18.6 for pushes. For an Apple silicon run with iOS 26.2, open **Actions → Mobile trial → Run workflow** and select `macos-15`. Both configurations use Xcode 26.3 and simulate an iPhone 15.
+The Mobile trial workflow uses a standard Intel Mac with iOS 18.6 for pushes. For an Apple silicon run with iOS 26.2, open **Actions → Mobile trial → Run workflow** and select `macos-15` or `macos-26`. The iPhone package workflow also accepts either runner if the Intel queue is full. All configurations use Xcode 26.3 and simulate an iPhone 15.
 
 These checks open the app, save the sample, recreate the app controller, read through the native storage channel, and verify the emergency details and statement. They also exercise TLS over loopback and save, reopen and check rejection of a modified encrypted manual inventory. A fourth check reopens an encrypted file in the iOS handoff directory and restores to separate device storage. A successful run is independent of the separate two-phone drill.
 

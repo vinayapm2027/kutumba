@@ -7,7 +7,7 @@ on:
       mac:
         description: Standard macOS runner for the iPhone simulator
         type: choice
-        options: [macos-15, macos-15-intel]
+        options: [macos-15, macos-15-intel, macos-26]
         default: macos-15
       ios_only:
         description: Run only the iOS checks
@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, "${{ inputs.mac == 'macos-15' && 'macos-15' || 'macos-15-intel' }}"]
+        os: [ubuntu-latest, "${{ inputs.mac == 'macos-26' && 'macos-26' || inputs.mac == 'macos-15' && 'macos-15' || 'macos-15-intel' }}"]
         exclude:
           - os: "${{ inputs.ios_only && 'ubuntu-latest' || 'none' }}"
     runs-on: ${{ matrix.os }}
