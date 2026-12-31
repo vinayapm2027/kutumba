@@ -146,6 +146,7 @@ class NearbySession {
   bool _host = false;
   bool _started = false;
   ServerSocket? _server;
+  Future<void>? _serverClosed;
   Socket? _raw;
   SecureSocket? _tls;
   StreamIterator<String>? _reader;
@@ -165,7 +166,7 @@ class NearbySession {
   void close() {
     if (_closed) return;
     _closed = true;
-    unawaited(_server?.close());
+    _serverClosed ??= _server?.close();
     if (!_accept.isCompleted) _accept.complete(null);
     if (!_approval.isCompleted) _approval.complete();
     unawaited(_reader?.cancel());
@@ -197,7 +198,7 @@ class NearbySession {
         }
         _raw = socket;
         _accept.complete(socket);
-        unawaited(server.close());
+        _serverClosed ??= server.close();
       },
       onError: (Object error) {
         if (!_accept.isCompleted) _accept.completeError(error);
@@ -305,6 +306,8 @@ class NearbySession {
       return combined.acknowledged(DateTime.now());
     } finally {
       close();
+      // A completed or cancelled exchange must release its port before retry.
+      await _serverClosed;
     }
   }
 }

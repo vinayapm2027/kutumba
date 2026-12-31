@@ -18,13 +18,19 @@ Future<void> _waitFor(WidgetTester tester, String label) async {
   fail('Timed out waiting for "$label".');
 }
 
+Future<int> _settle(WidgetTester tester) => tester.pumpAndSettle(
+  const Duration(milliseconds: 100),
+  EnginePhase.sendSemanticsUpdate,
+  const Duration(seconds: 15),
+);
+
 Future<void> _tap(WidgetTester tester, String label) async {
   await _waitFor(tester, label);
   final target = find.text(label);
   await tester.ensureVisible(target);
-  await tester.pumpAndSettle();
+  await _settle(tester);
   await tester.tap(target);
-  await tester.pumpAndSettle();
+  await _settle(tester);
 }
 
 void main() {

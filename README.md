@@ -39,6 +39,8 @@ The Mobile trial workflow uses a standard Intel Mac with iOS 18.6 for pushes. Fo
 
 These checks open the app, save the sample, recreate the app controller, read through the native storage channel, and verify the emergency details and statement. They also exercise the platform TLS implementation using two loopback connections on the same device. A successful run is independent of the separate two-phone drill.
 
+On GitHub Actions, the simulator first launches the ordinary app. A separate test build then runs the same suite directly on the simulator. This avoids waiting for discovery of the Dart VM service through the simulator log stream. The host reads an atomic report from the test app's sandbox. Both named tests must pass on the current launch within three minutes. A missing, stale or incomplete report fails the job. The test entry point is separate from the app shipped to users.
+
 A physical iPhone needs a signed device build. A simulator app cannot be installed on an iPhone. For local development select a signing team and unique application identifier in Xcode. Test serving and joining on physical devices. A simulator cannot validate the real Wi-Fi permission flow.
 
 ## Scheduled iOS retries

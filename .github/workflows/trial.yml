@@ -49,6 +49,7 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter pub get --enforce-lockfile
       - run: dart analyze --fatal-infos
+      - run: node --test .github/scripts/run-ios-tests.test.mjs
       - run: dart run test:test test/sample_test.dart test/exchange_test.dart
       - run: flutter test --no-pub test/ui_test.dart
       - name: Build Android ARM64 trial
@@ -88,14 +89,22 @@ jobs:
           sleep 8
           xcrun simctl io "$DEVICE" screenshot trial.png
           xcrun simctl terminate "$DEVICE" "$ID"
+      - name: Build the simulator test entry point
+        if: runner.os == 'macOS'
+        run: |
+          flutter build ios --simulator --debug --target=integration_test/ios_runner.dart \
+            --dart-define=INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=false
+          git diff --exit-code -- pubspec.lock
       - name: Exercise native storage, emergency view and local TLS on iOS
         if: runner.os == 'macOS'
-        timeout-minutes: 12
-        run: flutter test --no-pub -d "$DEVICE" integration_test/continuity_test.dart --reporter expanded
+        timeout-minutes: 8
+        run: node .github/scripts/run-ios-tests.mjs "$DEVICE" build/ios/iphonesimulator/Runner.app
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: runner.os == 'macOS' && always()
         with:
           name: ios-launch
-          path: trial.png
+          path: |
+            trial.png
+            ios-failure.png
           if-no-files-found: warn
           retention-days: 7
