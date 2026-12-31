@@ -1,0 +1,63 @@
+name: Offline Android integration
+on:
+  push:
+    branches: [phase-4-assisted-filing]
+    paths:
+      - 'lib/**'
+      - 'integration_test/**'
+      - 'android/**'
+      - 'pubspec.*'
+      - 'tools/prepare-ocr.mjs'
+      - '.github/workflows/android-emulator.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  FLUTTER_SUPPRESS_ANALYTICS: 'true'
+  DART_SUPPRESS_ANALYTICS: 'true'
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare the Flutter SDK, dependencies and local model
+        run: |
+          git clone --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          node tools/prepare-ocr.mjs
+          "$RUNNER_TEMP/flutter/bin/flutter" pub get --enforce-lockfile
+      - name: Prepare the Android 15 test system
+        run: |
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-35;default;x86_64'
+          "$tools/sdkmanager" --install emulator "$image" > "$RUNNER_TEMP/sdk.log"
+          echo no | "$tools/avdmanager" create avd -n kutumba -k "$image"
+      - name: Start offline and exercise storage, exchange, restore and all five screenshots
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          # Access is limited to the current user on this disposable runner.
+          sudo chown "$(id -u)" /dev/kvm
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" @kutumba -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader -accel on -port 5554 > "$RUNNER_TEMP/boot.log" 2>&1 &
+          pid=$!
+          trap 'adb -s emulator-5554 emu kill || true' EXIT
+          for i in {1..120}; do
+            if ! kill -0 "$pid"; then tail -50 "$RUNNER_TEMP/boot.log"; exit 1; fi
+            boot=$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+            if [[ "$boot" = 1 ]]; then break; fi
+            sleep 2
+          done
+          if [[ "$boot" != 1 ]]; then tail -50 "$RUNNER_TEMP/boot.log"; exit 1; fi
+          adb shell input keyevent 82
+          adb shell svc data disable
+          adb shell svc wifi disable
+          adb shell cmd connectivity airplane-mode enable
+          test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          flutter test --no-pub -r expanded -d emulator-5554 integration_test/continuity_test.dart
+          git diff --exit-code -- pubspec.lock

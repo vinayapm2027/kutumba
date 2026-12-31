@@ -92,6 +92,38 @@ void main() {
       expect(read(text)['paymentAmount'], isEmpty);
     }
   });
+  test(
+    'stacked mobile labels need an adjacent, explicit and unambiguous value',
+    () {
+      final card = read(
+        'Credit card\nCard ending 3742.\nTotal outstanding\n₹54,000\nTotal amount due:\nINR 12,800\nDue date\n15 Feb 2027',
+      );
+      expect(card['amount'], '54000');
+      expect(card.suggestions['amount']!.evidence, 'Total outstanding ₹54,000');
+      expect(card['reference'], '3742');
+      expect(card['paymentAmount'], '12800');
+      expect(card['due'], '2027-02-15');
+      final fund = read(
+        'Mutual fund\nInvested amount\nINR 2,00,000\nCurrent value\nRs. 2,45,000\nAs of\n2027-03-01',
+      );
+      expect(fund['amount'], '245000');
+      expect(fund['asOf'], '2027-03-01');
+      for (final extra in [
+        '9000',
+        'INR 1,11,000\nINR 90,000',
+        'Units\nINR 1,000',
+        'INR 32,OOO',
+        'USD 20',
+        '${'x' * 181}\nINR 1,000',
+      ]) {
+        expect(read('Portfolio\nMarket value\n$extra')['amount'], isEmpty);
+      }
+      expect(read('Loan\nDue date\n02/03/2027')['due'], isEmpty);
+      expect(read('Loan\nDue date\n05 Jan 2027\n06 Jan 2027')['due'], isEmpty);
+      expect(read('Loan\nLoan ending 2468.55')['reference'], isEmpty);
+    },
+  );
+
   test('unsupported or ambiguous values are left empty', () {
     for (final text in [
       'Fixed deposit\nPrincipal amount: ₹2,5O,000',

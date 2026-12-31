@@ -97,11 +97,56 @@ const _payments = <RecordKind, String>{
   RecordKind.card: r'total amount due|total payment due|amount due|total due',
   RecordKind.loan: r'next instalment|next installment|next emi|emi amount|emi|instalment amount|installment amount|monthly emi|monthly instalment',
 };
+const _valuation =
+    r'as of|as on|valuation date|statement date|balance as of|value as on';
+const _due =
+    r'payment due date|due date|emi due date|next emi date|due on|payment due on|next payment date';
+
+// Mobile layouts sometimes put a value on the row below its label. Only
+// associate an adjacent, explicitly marked INR value or a complete date.
+// Multiple adjacent amounts may be columns in a table. Never guess their order.
+Iterable<String> _readRows(List<String> lines, RecordKind? kind) sync* {
+  final labels = [
+    _amounts[kind],
+    _payments[kind],
+  ].whereType<String>().join('|');
+  RegExp label(String pattern) => RegExp(
+    '^(?:$pattern)'
+    r'\s*[:=–—]?$',
+    caseSensitive: false,
+  );
+  final amountLabel = label(labels);
+  final dateLabel = label('$_valuation|$_due');
+  final marked = RegExp(r'^(?:₹|rs\.?|inr)|\bINR$', caseSensitive: false);
+  for (var i = 0; i < lines.length; i++) {
+    final row = lines[i];
+    if (i + 1 < lines.length) {
+      final value = lines[i + 1];
+      final more = i + 2 < lines.length ? lines[i + 2] : '';
+      if ((labels.isNotEmpty &&
+              amountLabel.hasMatch(row) &&
+              marked.hasMatch(value) &&
+              _money.hasMatch(value) &&
+              !_money.hasMatch(more)) ||
+          (dateLabel.hasMatch(row) &&
+              _readDay(value) != null &&
+              _readDay(more) == null)) {
+        yield '$row $value';
+        i++;
+        continue;
+      }
+    }
+    yield row;
+  }
+}
+
 FilingDraft suggestFields(String text, {required int confidence}) {
   final lines = text
       .split(RegExp(r'[\n\r]+'))
       .map((l) => l.trim().replaceAll(RegExp(r'\s+'), ' '))
-      .where((s) => s.isNotEmpty && s.length <= 180)
+      .where((s) => s.isNotEmpty)
+      // An unreadably long row must still break adjacency.
+      .map((s) => s.length <= 180 ? s : '')
       .take(200)
       .toList();
   final hits = <RecordKind, String>{};
@@ -168,7 +213,7 @@ FilingDraft suggestFields(String text, {required int confidence}) {
     return match?[1]?.trim();
   }
 
-  for (final line in lines) {
+  for (final line in _readRows(lines, kind)) {
     final bank = after(
       line,
       r'bank name|bank|institution|fund house|amc|lender|broker|issuer',
@@ -187,22 +232,16 @@ FilingDraft suggestFields(String text, {required int confidence}) {
       caseSensitive: false,
     ).hasMatch(line)) {
       final suffix = RegExp(
-        r'(?:[xX*•●]{2,}|ending(?: in)?|ends in|last (?:four|4)(?: digits)?)\s*[:\-]?\s*(\d{4})$',
+        r'(?:[xX*•●]{2,}|ending(?: in)?|ends in|last (?:four|4)(?: digits)?)\s*[:\-]?\s*(\d{4})\.?$',
         caseSensitive: false,
       ).firstMatch(line);
       if (suffix != null) add('reference', suffix[1], line);
     }
-    final date = after(
-      line,
-      r'as of|as on|valuation date|statement date|balance as of|value as on',
-    );
+    final date = after(line, _valuation);
     if (date != null) add('asOf', _readDay(date), line);
     if (kind == null) continue;
     if (kind.debt) {
-      final due = after(
-        line,
-        r'payment due date|due date|emi due date|next emi date|payment due on|next payment date|due on',
-      );
+      final due = after(line, _due);
       if (due != null) add('due', _readDay(due), line);
     }
     if (foreign) continue;

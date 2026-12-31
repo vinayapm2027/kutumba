@@ -235,6 +235,11 @@ void main() {
       for (final (name, kind, value) in [
         ('Home loan', RecordKind.loan, '1842600'),
         ('Mutual fund', RecordKind.investment, '359620'),
+        if (Platform.isAndroid) ...[
+          ('Fixed deposit', RecordKind.deposit, '250000'),
+          ('Credit card', RecordKind.card, '45000'),
+          ('Investment account', RecordKind.investment, '205600'),
+        ],
       ]) {
         final jpg = cropPicture(practiceImage(name), const Area.all(), []);
         final result = await channel.invokeMapMethod<String, dynamic>(
@@ -245,8 +250,9 @@ void main() {
           result!['text'] as String,
           confidence: result['confidence'] as int,
         );
-        expect(fields.kind, kind);
-        expect(fields['amount'], value);
+        expect(fields.kind, kind, reason: name);
+        expect(fields['amount'], value, reason: name);
+        if (kind == RecordKind.card) expect(fields['paymentAmount'], '12800');
         if (kind == RecordKind.loan) expect(fields['paymentAmount'], '26400');
       }
     },

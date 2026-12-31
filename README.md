@@ -16,6 +16,8 @@ An offline financial inventory trial for two people on Android and iOS. Either p
 6. Import the same file again. Its fingerprint should prevent a second local copy, including after archiving. Different crops or re-encoded originals may have different fingerprints. Compare possible matches. If two partners link identical bytes to different existing holdings while offline, both are flagged for review after sync.
 7. Sync to the other 0.4 phone on private Wi-Fi. Reopen the attachment offline. Verify two USB copies and try a restore on an empty test installation. Check the same file in the offline reader. Repeat with image retention disabled.
 
+For a value on the line immediately below its label, include an explicit rupee marker such as INR. Crop to one holding. Columns and unlabeled numbers can be ambiguous.
+
 The app runs [Tesseract4Android](https://github.com/adaptech-cz/Tesseract4Android/tree/4.9.0) with the bundled [English LSTM model](https://github.com/tesseract-ocr/tessdata_fast) on Android and [Apple Vision](https://developer.apple.com/documentation/vision/vnrecognizetextrequest) on iOS. An English label parser separates balances from instalments, credit limits from debt, and current values from invested cost. Inference runs locally. No generative service, remote model, user analytics or external recognition endpoint is configured. The Android build includes the corresponding Tesseract, Leptonica, PNG and JPEG notices under assets/ocr-notices. The English model is distributed under Apache 2.0.
 
 ## Try the two-phone drill
@@ -61,6 +63,8 @@ Android build machines also need Node 22+ for the pinned OCR downloads. The prep
     dart run tools/recovery_drill.dart
     flutter test --no-pub test/ui_test.dart
     flutter build apk --release --target-platform android-arm64
+
+The Offline Android integration workflow disables Wi-Fi and cellular data and enables airplane mode in a disposable Android 15 emulator before the first app launch. It exercises device protection, loopback exchange, recovery and the native reader with five fictional screenshots. Phone storage permissions, USB-C and real Wi-Fi exchange still require physical tests.
 
 The recovery drill requires Node.js 22 or later. It creates two temporary file copies, damages one, reopens the other, checks conflict preservation and exercises the exact HTML reader decoder using Web Crypto. It cannot test physical USB storage.
 

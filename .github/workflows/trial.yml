@@ -1,6 +1,7 @@
 name: Mobile trial
 on:
   push:
+    paths-ignore: ['.github/workflows/android-emulator.yml']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -23,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, "${{ inputs.mac == 'macos-26' && 'macos-26' || inputs.mac == 'macos-15' && 'macos-15' || 'macos-15-intel' }}"]
+        os: [ubuntu-latest, "${{ inputs.mac == 'macos-26' && 'macos-26' || inputs.mac == 'macos-15-intel' && 'macos-15-intel' || 'macos-15' }}"]
         exclude:
           - os: "${{ inputs.ios_only && 'ubuntu-latest' || 'none' }}"
     runs-on: ${{ matrix.os }}

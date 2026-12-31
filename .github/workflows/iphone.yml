@@ -2,6 +2,7 @@ name: iPhone trial package
 on:
   push:
     branches: [phase-4-assisted-filing]
+    paths-ignore: ['.github/workflows/android-emulator.yml']
   workflow_dispatch:
     inputs:
       mac:
@@ -17,7 +18,7 @@ env:
   DART_SUPPRESS_ANALYTICS: 'true'
 jobs:
   package:
-    runs-on: ${{ inputs.mac == 'macos-26' && 'macos-26' || inputs.mac == 'macos-15' && 'macos-15' || 'macos-15-intel' }}
+    runs-on: ${{ inputs.mac == 'macos-15-intel' && 'macos-15-intel' || inputs.mac == 'macos-15' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
