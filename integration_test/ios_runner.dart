@@ -8,12 +8,10 @@ import 'continuity_test.dart' as suite;
 // Simulator-only entry point. The host reads the report from this install's
 // sandbox, so it never has to discover a VM service URI in a live log stream.
 Future<void> main() async {
-  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  final run = Platform.environment['KUTUMBA_TEST_RUN']!;
-  final directory = Directory(
-    '${Platform.environment['HOME']!}/Library/Caches',
-  );
-  directory.createSync(recursive: true);
+  // Dart's Platform.environment is empty on iOS. The host writes a fresh
+  // launch ID into this simulator install's temporary directory instead.
+  final directory = Directory.systemTemp;
+  final run = File('${directory.path}/kutumba-run.txt').readAsStringSync();
 
   void report(Map<String, Object> fields) {
     final file = File('${directory.path}/kutumba-test.json');
@@ -23,6 +21,7 @@ Future<void> main() async {
   }
 
   report({'phase': 'started'});
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   suite.main();
   final passed = await binding.allTestsPassed.future;
   report({

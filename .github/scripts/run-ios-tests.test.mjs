@@ -1,10 +1,21 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
-import { verify } from './run-ios-tests.mjs';
+import { prepareReport, verify } from './run-ios-tests.mjs';
 
 const source = readFileSync('integration_test/continuity_test.dart', 'utf8');
 const cases = [...source.matchAll(/testWidgets\(\s*'([^']+)'/g)].map(m => m[1]);
+
+test('hand off the launch ID through a fresh app sandbox without environment variables', t => {
+  const container = mkdtempSync(join(tmpdir(), 'ios-report-'));
+  t.after(() => rmSync(container, { recursive: true }));
+  const report = prepareReport(container, 'current');
+  assert.equal(readFileSync(join(container, 'tmp', 'kutumba-run.txt'), 'utf8'), 'current');
+  assert.equal(report, join(container, 'tmp', 'kutumba-test.json'));
+  assert.throws(() => prepareReport(container, 'duplicate'), { code: 'EEXIST' });
+});
 
 function completed() {
   return {

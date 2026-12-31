@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -25,12 +25,18 @@ export function verify(report, run) {
   return Object.keys(report.results);
 }
 
+export function prepareReport(container, run) {
+  const directory = join(container, 'tmp');
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, 'kutumba-run.txt'), run, { flag: 'wx' });
+  return join(directory, 'kutumba-test.json');
+}
+
 async function runTests(device, app) {
   if (!device || !app) throw new Error('Expected a simulator UDID and a test app.');
   const run = randomUUID();
   const command = (bin, args) => execFileSync(bin, args, {
     encoding: 'utf8', timeout: 90000,
-    env: { ...process.env, SIMCTL_CHILD_KUTUMBA_TEST_RUN: run },
   }).trim();
   const sim = (action, ...args) => command('xcrun', ['simctl', action, device, ...args]);
   const id = command('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', join(app, 'Info.plist')]);
@@ -38,7 +44,7 @@ async function runTests(device, app) {
   sim('uninstall', id);
   sim('install', app);
   const container = sim('get_app_container', id, 'data');
-  const reportPath = join(container, 'Library', 'Caches', 'kutumba-test.json');
+  const reportPath = prepareReport(container, run);
   console.log('Launching integration suite on the iPhone 15 simulator.');
   console.log(sim('launch', id));
   let started = false;
@@ -61,6 +67,11 @@ async function runTests(device, app) {
     throw new Error(started ? 'Suite did not finish in 180s.' : 'No startup report from the test app in 180s.');
   } catch (error) {
     try { sim('io', 'screenshot', 'ios-failure.png'); } catch { /* Preserve the test failure. */ }
+    try {
+      const diagnostic = sim('spawn', 'log', 'show', '--last', '4m', '--style', 'compact',
+        '--predicate', 'process == "Runner" AND eventMessage CONTAINS[c] "flutter"');
+      console.error(diagnostic.split('\n').filter(line => /exception|error|ios_runner.dart/i.test(line)).slice(-20).join('\n'));
+    } catch { /* The screenshot and original exception are still useful. */ }
     throw error;
   } finally {
     try { sim('terminate', id); } catch { /* The app may already have exited. */ }
