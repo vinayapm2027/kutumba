@@ -65,6 +65,23 @@ private func deviceKey(create: Bool) throws -> SymmetricKey {
         }
         return
       }
+      // Only encrypted handoff files belong in Documents. The inventory
+      // and local receipts stay under private Application Support.
+      if call.method == "backupFolder" {
+        do {
+          let folder = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask,
+                                                   appropriateFor: nil, create: true)
+          var url = folder.appendingPathComponent("Backups", isDirectory: true)
+          try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+          var values = URLResourceValues()
+          values.isExcludedFromBackup = true
+          try url.setResourceValues(values)
+          result(url.path)
+        } catch {
+          result(FlutterError(code: "file", message: "Backups folder unavailable", details: nil))
+        }
+        return
+      }
       guard call.method == "directory" else {
         result(FlutterMethodNotImplemented)
         return

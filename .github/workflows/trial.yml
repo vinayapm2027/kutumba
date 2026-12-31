@@ -52,7 +52,8 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: dart analyze --fatal-infos
       - run: node --test .github/scripts/run-ios-tests.test.mjs
-      - run: dart run test:test test/sample_test.dart test/exchange_test.dart
+      - run: dart run test:test test/sample_test.dart test/exchange_test.dart test/backup_test.dart
+      - run: dart run tools/recovery_drill.dart
       - run: flutter test --no-pub test/ui_test.dart
       - name: Build Android ARM64 trial
         if: runner.os == 'Linux'

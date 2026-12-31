@@ -17,6 +17,9 @@
 *.sqlite*
 *.db*
 *.bak
+*.kutumba
+*.kutumba.*
+*.kutumba-*
 *.zip
 *.pdf
 *.jpg

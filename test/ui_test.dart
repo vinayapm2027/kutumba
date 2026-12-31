@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
@@ -6,7 +7,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kutumba/controller.dart';
 import 'package:kutumba/sample.dart';
 import 'package:kutumba/record.dart';
+import 'package:kutumba/inventory.dart';
+import 'package:kutumba/backup.dart';
+import 'package:kutumba/backup_io.dart';
 import 'package:kutumba/ui.dart';
+
+class _FakeFiles extends BackupFiles {
+  Uint8List? bytes;
+  @override
+  bool get usesFiles => false;
+  @override
+  Future<String?> write(Uint8List value) async {
+    bytes = value;
+    return 'Saved on test media';
+  }
+
+  @override
+  Future<Uint8List?> read([File? selected]) async => bytes;
+}
 
 class _Trial extends ChangeNotifier implements TrialController {
   @override
@@ -29,6 +47,32 @@ class _Trial extends ChangeNotifier implements TrialController {
   String code = '0123 A1B2 C3D4 E5F6';
   @override
   String error = 'Trial interrupted';
+  @override
+  Inventory inventory = const Inventory.empty();
+  @override
+  Map<String, BackupCheck> checks = {};
+  @override
+  Future<bool> restore(Snapshot snapshot) async {
+    if (!inventory.isEmpty) return false;
+    inventory = snapshot.inventory;
+    manual.addAll(inventory.records);
+    pending = true;
+    show(TrialStage.home);
+    return true;
+  }
+
+  @override
+  Future<bool> recordCheck(String drive, Snapshot snapshot) async {
+    checks[drive] = BackupCheck(
+      snapshot.inventory.receipt,
+      DateTime.now(),
+      snapshot.created,
+      snapshot.card,
+    );
+    show(TrialStage.home);
+    return true;
+  }
+
   int cancellations = 0;
   final manual = <FamilyRecord>[];
   @override
@@ -108,6 +152,78 @@ Future<void> _write(WidgetTester tester, int index, String value) async {
 }
 
 void main() {
+  final saved = FamilyRecord(
+    id: newRecordId(),
+    kind: RecordKind.deposit,
+    values: {'name': 'Demo savings', 'owner': 'Joint', 'location': 'Cupboard'},
+  );
+  testWidgets(
+    'Write a portable file, reopen before marking checked and never overwrite a populated phone',
+    (tester) async {
+      final c = _Trial()..inventory = const Inventory.empty().put(saved);
+      c.manual.add(saved);
+      final files = _FakeFiles();
+      final demo = newPaperCode();
+      await tester.pumpWidget(KutumbaApp(controller: c, files: files));
+      await _tap(tester, 'Backup & recovery');
+      await _tap(tester, 'Make a new paper code');
+      expect(find.text('Your paper code'), findsOneWidget);
+      await _tap(tester, 'Hide and confirm code');
+      await _write(tester, 0, '1234');
+      await _tap(tester, 'Save encrypted copy');
+      expect(files.bytes, isNull);
+      await _tap(tester, 'Cancel and clear');
+      await _tap(tester, 'Back up with paper code');
+      await _write(tester, 0, demo);
+      await _tap(tester, 'Save encrypted copy');
+      expect(files.bytes, isNotNull);
+      expect(c.checks, isEmpty);
+      await _tap(tester, 'Return to backup checks');
+      await _tap(tester, 'Open a backup');
+      await _write(tester, 0, demo);
+      await _tap(tester, 'Verify and preview');
+      expect(find.text('Backup preview'), findsOneWidget);
+      expect(find.text('Restore to empty phone'), findsNothing);
+      await _tap(tester, 'Confirm drive A');
+      await _tap(tester, 'Confirm drive');
+      expect(c.checks.keys, ['A']);
+      expect(
+        find.text('1 of 2 drive checks match this inventory'),
+        findsOneWidget,
+      );
+      await _tap(tester, 'Back');
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'Cold restore requires correct paper code, preview and confirmation',
+    (tester) async {
+      final c = _Trial();
+      final demo = newPaperCode();
+      final files = _FakeFiles()
+        ..bytes = await createBackup(const Inventory.empty().put(saved), demo);
+      await tester.pumpWidget(KutumbaApp(controller: c, files: files));
+      await _tap(tester, 'Backup & recovery');
+      await _tap(tester, 'Open a backup');
+      await _write(tester, 0, newPaperCode());
+      await _tap(tester, 'Verify and preview');
+      expect(find.textContaining('could not be verified'), findsOneWidget);
+      expect(c.records, isEmpty);
+      await _write(tester, 0, demo);
+      await _tap(tester, 'Verify and preview');
+      expect(c.records, isEmpty);
+      await _tap(tester, 'Restore to empty phone');
+      await _tap(tester, 'Cancel');
+      expect(c.records, isEmpty);
+      await _tap(tester, 'Restore to empty phone');
+      await _tap(tester, 'Restore now');
+      await _tap(tester, 'Return to family records');
+      expect(find.text('Demo savings'), findsOneWidget);
+      expect(c.pending, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'Add, find, edit, archive and restore an individually owned asset',
     (tester) async {

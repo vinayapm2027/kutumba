@@ -2,11 +2,11 @@
 
 An offline financial inventory trial for two people on Android and iOS. Either person can add, find, edit and archive assets and liabilities. Both get a complete local copy of the last confirmed exchange. An owner label describes the holding and never limits either partner's access.
 
-**Fictional data only.** Version 0.2 accepts typed text. Use invented information, never real balances, account numbers, statements, credentials or contact details. Anyone who can open the trial on an unlocked device can read the inventory. Recovery, permanent device pairing, app unlock, custom attachments and assisted filing are pending. Losing the app or device key can lose the local copy.
+**Fictional data only.** Version 0.3 accepts typed text. Use invented information, never real balances, account numbers, statements, credentials or contact details. Anyone who can open the trial on an unlocked device can read the inventory. Permanent device pairing, app unlock, custom attachments and assisted filing are pending. The encrypted backup and restore features are experimental.
 
 ## Try the two-phone drill
 
-1. Install version 0.2 on both phones. A 0.1 phone cannot exchange with 0.2. The old public fixture is read on update if its storage is still present. A different Android trial signing key can require reinstalling, which erases local data.
+1. Install 0.3 on both phones. If upgrading from 0.2, first sync and inspect both copies. Update one device at a time. Keep a full working copy on the other device and make verified backups as soon as one has 0.3. The 0.2 inventory and sync format is unchanged. Version 0.1 cannot exchange with 0.3. A different Android trial signing key can require reinstalling, which erases local data.
 2. Choose **Add record**. On one phone create a fictional credit card called Travel, owned jointly, in the Red file. Enter 45000 as the outstanding balance, 3500 as the payment, a date, payment method, handler and contact. On the other phone add a Deposit called Reserve, owned by Asha, at Oak Demo Bank, in the Green folder. Leave its balance unknown. **Add sample loan** separately to test the bundled statement. Only this fixed sample has an image.
 3. Disconnect a private router from the internet and turn off mobile data. Keep both phones on its Wi-Fi, with the same first three IPv4 address components. Guest networks that isolate clients prevent exchange.
 4. Choose **Sync now** on both. Tap **Host sync** on one. Enter its displayed address on the other and tap **Join sync**. Allow local network access. Compare all four code groups in person. Cancel on any mismatch. If identical, tap **Codes match** on both and keep both apps open until both say **Sync complete**.
@@ -15,15 +15,37 @@ An offline financial inventory trial for two people on Android and iOS. Either p
 
 Only the device you edit knows about a change until it is exchanged. The home screen hides balances and distinguishes pending changes from the last successful exchange. A past due date requires checking whether payment actually happened.
 
+## Backup and recovery
+
+Either partner can work alone. Use invented records and a trial-only paper code. Sync first if both phones are available. Check **Review** and **Start here**. Each backup includes this phone's records, archived and conflicting versions and any bundled example statement. A file cannot include edits that stayed only on a different phone.
+
+1. On one phone open **Backup & recovery → Make a new paper code**. Handwrite the same nine groups on two cards. Choose **Hide and confirm code** and retype the groups in order, without the row numbers. Keep the cards sealed separately, away from the drives and accessible to either partner. Never photograph, send or upload them. Anyone with one matching card and file can read everything.
+2. Choose **Save encrypted copy**. Save a dated file on each of two separate USB drives A and B. For later backups use **Back up with paper code** and the same card. Keep earlier known-good copies until replacements are checked. A new card cannot open earlier files or revoke the old card.
+   - **Android** — Choose a drive from the local storage side menu. If your USB provider is unsupported, use device storage and copy the encrypted file with the system file manager. Avoid cloud folders.
+   - **iOS** — In Files, open **On My iPhone → Kutumba Trial → Backups**. Copy the new file to A and B in turn. After both writes succeed remove only the temporary handoff file. To check a drive, copy its file back to Backups. Keep each drive's copy distinct. On a new installation tap **Open a backup** once to create the folder.
+3. Eject and reconnect each drive separately. Choose **Open a backup**, select the file from that drive, type the code and **Verify and preview**. Compare date, pending changes, record names and totals. On a matching phone confirm A or B only for the physical drive just read. Have each person try their own handwritten copy. Store the drives in different places. The local checks track content changes. They cannot identify physical drives or tell if a drive later failed.
+4. Repeat after material changes and rehearse periodically. A valid old file can still be opened. A bad code, damaged file or unsupported version should never replace live records. Try the other drive or an earlier copy.
+
+**One phone missing.** Back up the survivor before changing it. Check for newer information on the drives. Use in-person sync to copy the survivor to an empty replacement. If a backup has additional edits, first restore it onto that empty phone, then sync and review conflicts. Never approve a session with the missing phone. Kutumba cannot erase its existing data remotely.
+
+**Both phones missing.** Use one drive and the matching card. Compare the available previews and restore the most complete valid file on one fresh installation with **Restore to empty phone → Restore now**. The app stages and reopens the device-encrypted copy before installing it. Verify **Start here**, archived records and the statement offline. Then sync with the second empty phone and check both new backups. A prior sync receipt never counts as a new exchange. Keep differing files for separate inspection. There is no online reset or recovery of changes absent from all surviving copies.
+
+**No working app or expired signing.** Keep a trusted local copy of the [standalone reader](tools/recovery-reader.html) ahead of time. On a trusted offline computer open the HTML file from disk in a browser with Web Crypto support. Choose the backup and type the card. The reader verifies and displays records without app installation. Clear the page and close the browser when finished. Treat the reader as executable software and never enter a code into an untrusted page.
+
+**Portable format v1.** A random 32-byte secret is encoded as eight groups of eight hexadecimal digits and a ninth transcription check (first four bytes of SHA-256). Each file uses a separate HKDF-SHA256 key with a fresh 32-byte salt and the UTF-8 context `Kutumba offline backup v1`. The authenticated header is `KUTUMBA1`, salt and a 12-byte nonce, followed by AES-256-GCM ciphertext and a 16-byte tag. Encrypted JSON includes creation time, source sync status and the version 2 inventory. Maximum file size is 2,001,024 bytes. File sizes, filenames and filesystem dates are visible. The app retains only a card check value in local encrypted verification records. There is no code escrow. If a card goes missing while a phone still works, make a new card, replace and verify both backups and secure any old files.
+
 ## Build and test
 
 Use Flutter 3.50.4, Dart 3.14.4 and the committed dependency lockfile. Android uses JDK 17 and SDK 36. The Windows Gradle launcher can mishandle ampersands in folder names. Use a simple checkout path. The build tools and initial installation can require internet access.
 
     flutter pub get --enforce-lockfile
     dart analyze --fatal-infos
-    dart run test:test test/sample_test.dart test/exchange_test.dart
+    dart run test:test test/sample_test.dart test/exchange_test.dart test/backup_test.dart
+    dart run tools/recovery_drill.dart
     flutter test --no-pub test/ui_test.dart
     flutter build apk --release --target-platform android-arm64
+
+The recovery drill requires Node.js 22 or later. It creates two temporary file copies, damages one, reopens the other, checks conflict preservation and exercises the exact HTML reader decoder using Web Crypto. It cannot test physical USB storage.
 
 Allow the release build to regenerate the native plugin list. Skipping this step with `--no-pub` after a debug build can leave test-only plugins in the Android release configuration.
 
@@ -37,9 +59,9 @@ With an iOS simulator booted, use its device ID to run the on-device checks.
 
 The Mobile trial workflow uses a standard Intel Mac with iOS 18.6 for pushes. For an Apple silicon run with iOS 26.2, open **Actions → Mobile trial → Run workflow** and select `macos-15`. Both configurations use Xcode 26.3 and simulate an iPhone 15.
 
-These checks open the app, save the sample, recreate the app controller, read through the native storage channel, and verify the emergency details and statement. They also exercise TLS over loopback and save, reopen and check rejection of a modified encrypted manual inventory. A successful run is independent of the separate two-phone drill.
+These checks open the app, save the sample, recreate the app controller, read through the native storage channel, and verify the emergency details and statement. They also exercise TLS over loopback and save, reopen and check rejection of a modified encrypted manual inventory. A fourth check reopens an encrypted file in the iOS handoff directory and restores to separate device storage. A successful run is independent of the separate two-phone drill.
 
-On GitHub Actions, the simulator first launches the ordinary app. A separate test build then runs the same suite directly on the simulator. This avoids waiting for discovery of the Dart VM service through the simulator log stream. The host reads an atomic report from the test app's sandbox. All three named tests must pass on the current launch within three minutes. A missing, stale or incomplete report fails the job. The test entry point is separate from the app shipped to users.
+On GitHub Actions, the simulator first launches the ordinary app. A separate test build then runs the same suite directly on the simulator. This avoids waiting for discovery of the Dart VM service through the simulator log stream. The host reads an atomic report from the test app's sandbox. All four named tests must pass on the current launch within three minutes. A missing, stale or incomplete report fails the job. The test entry point is separate from the app shipped to users.
 
 A physical iPhone needs a signed device build. A simulator app cannot be installed on an iPhone. For local development select a signing team and unique application identifier in Xcode. Test serving and joining on physical devices. A simulator cannot validate the real Wi-Fi permission flow.
 
@@ -60,7 +82,7 @@ The retry workflow runs on GitHub without a local computer. Its token can read t
 - The host generates a new in-memory certificate per session. Both people must compare the 16 displayed hexadecimal characters from its SHA-256 fingerprint in person. This provisional trust model has no permanent device identity. It requires independent review before any real records are supported.
 - Both sides validate the field schema and fixed sample digest. The trial uses stable identifiers and hashes of canonical revisions. Independent records merge. Concurrent versions of a record, including an archive versus an edit, stay visible for review. A choice supersedes both copies. There is no recoverable edit history. Separately entering the same item creates two records.
 - An exchange records a pending copy before acknowledging a digest of the complete merged payload. A missing receipt leaves the change pending. Retrying does not duplicate the same revision. Limits are 200 manual versions including archived and disputed copies, 256 ancestor hashes per record and 2,000,000 bytes including the storage envelope.
-- The app stages encrypted data before replacing the inventory file in its private directory. Device-local AES-GCM uses Android Keystore on Android and CryptoKit with an unlocked, device-only Keychain item on iOS. A bad file or unavailable key stops loading. The old public sample file can remain in plaintext. There is no independent recovery key, encrypted backup, biometric gate or security review yet.
+- The app stages encrypted data before replacing the inventory file in its private directory. Device-local AES-GCM uses Android Keystore on Android and CryptoKit with an unlocked, device-only Keychain item on iOS. A bad file or unavailable key stops loading. The old public sample file can remain in plaintext. Portable backups use a separate paper code. A biometric gate and independent security review are pending.
 - Currency options are INR, USD, GBP and EUR. Amounts have at most two decimal places, use no floating point arithmetic and stay separate from payments. Dates use YYYY-MM-DD. Home search covers name, owner, type, location, institution and last four digits.
 - Android requires the INTERNET permission for local TCP sockets. This permission is broader than the intended traffic. Inspect release traffic with and without internet access before wider testing. Debug builds can include development services.
 

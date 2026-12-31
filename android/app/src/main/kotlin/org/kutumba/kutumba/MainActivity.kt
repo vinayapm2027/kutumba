@@ -1,5 +1,7 @@
 package org.kutumba.kutumba
 
+import android.app.Activity
+import android.content.Intent
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.KeyStore
@@ -19,6 +21,10 @@ class MainActivity : FlutterActivity() {
                 try {
                     when (call.method) {
                         "directory" -> result.success(noBackupFilesDir.absolutePath)
+                        "exportBackup", "importBackup" -> {
+                            val bytes = if (call.method == "exportBackup") call.arguments as ByteArray else null
+                            chooseLocalDocument(bytes, result)
+                        }
                         "seal", "open" -> result.success(protect(call.arguments as ByteArray, call.method == "seal"))
                         else -> result.notImplemented()
                     }
@@ -26,6 +32,71 @@ class MainActivity : FlutterActivity() {
                     result.error("storage", "Device protection unavailable", null)
                 }
             }
+    }
+
+    private val requestFile = 4631
+    private var pendingFile: MethodChannel.Result? = null
+    private var exportBytes: ByteArray? = null
+
+    private fun chooseLocalDocument(bytes: ByteArray?, result: MethodChannel.Result) {
+        check(pendingFile == null)
+        val intent = Intent(if (bytes == null) Intent.ACTION_OPEN_DOCUMENT else Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+        intent.type = if (bytes == null) "*/*" else "application/octet-stream"
+        if (bytes != null) {
+            val id = java.util.UUID.randomUUID().toString().take(8)
+            intent.putExtra(Intent.EXTRA_TITLE, "Kutumba-${System.currentTimeMillis()}-$id.kutumba")
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, requestFile)
+        exportBytes = bytes
+        pendingFile = result
+    }
+
+    @Deprecated("FlutterActivity dispatches document picker results here")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != requestFile) {
+            @Suppress("DEPRECATION")
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val result = pendingFile ?: return
+        val bytes = exportBytes
+        pendingFile = null
+        exportBytes = null
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            result.success(null)
+            return
+        }
+        // No third-party document providers or cloud destinations.
+        if (uri.scheme != "content" || uri.authority != "com.android.externalstorage.documents") {
+            result.error("local", "Choose a USB drive or local device storage.", null)
+            return
+        }
+        Thread {
+            try {
+                if (bytes != null) {
+                    requireNotNull(contentResolver.openOutputStream(uri, "w")).use { it.write(bytes) }
+                    runOnUiThread { result.success(true) }
+                } else {
+                    val out = java.io.ByteArrayOutputStream()
+                    requireNotNull(contentResolver.openInputStream(uri)).use { input ->
+                        val buffer = ByteArray(16384)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            require(out.size() + n <= 2001024)
+                            out.write(buffer, 0, n)
+                        }
+                    }
+                    runOnUiThread { result.success(out.toByteArray()) }
+                }
+            } catch (_: Exception) {
+                runOnUiThread { result.error("file", "Cannot access the local file.", null) }
+            }
+        }.start()
     }
 
     private fun protect(input: ByteArray, sealing: Boolean): ByteArray {

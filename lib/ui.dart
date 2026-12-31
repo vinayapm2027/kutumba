@@ -1,4 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
+
+import 'backup.dart';
+import 'backup_io.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'controller.dart';
@@ -7,6 +13,7 @@ import 'sample.dart';
 
 part 'records_ui.dart';
 part 'editor.dart';
+part 'recovery_ui.dart';
 
 const _jade = Color(0xff125a49);
 const _ink = Color(0xff162e29);
@@ -20,7 +27,8 @@ const _strong = TextStyle(fontSize: 17, fontWeight: FontWeight.w600);
 const _radius = BorderRadius.all(Radius.circular(18));
 
 class KutumbaApp extends StatelessWidget {
-  const KutumbaApp({super.key, required this.controller});
+  const KutumbaApp({super.key, required this.controller, this.files});
+  final BackupFiles? files;
   final TrialController controller;
 
   @override
@@ -49,7 +57,7 @@ class KutumbaApp extends StatelessWidget {
       ),
       home: ListenableBuilder(
         listenable: controller,
-        builder: (context, _) => _Page(_home(context, controller)),
+        builder: (context, _) => _Page(_home(context, controller, files)),
       ),
     );
   }
@@ -194,7 +202,11 @@ String _lastSync(BuildContext context, TrialController c) {
 Future<void> _open(BuildContext context, WidgetBuilder builder) =>
     Navigator.push<void>(context, MaterialPageRoute<void>(builder: builder));
 
-List<Widget> _home(BuildContext context, TrialController c) {
+List<Widget> _home(
+  BuildContext context,
+  TrialController c,
+  BackupFiles? files,
+) {
   if (c.stage == TrialStage.loading) return _busy('Opening family records');
   if (c.stage == TrialStage.failure && c.storageFailure) {
     return [
@@ -202,6 +214,10 @@ List<Widget> _home(BuildContext context, TrialController c) {
       Text(c.error),
       _gap,
       FilledButton(onPressed: c.load, child: const Text('Reload records')),
+      const Text(
+        'Keep this copy intact. Open a backup on a different, empty installation or use the offline reader.',
+        style: _small,
+      ),
     ];
   }
   return [
@@ -243,7 +259,14 @@ List<Widget> _home(BuildContext context, TrialController c) {
         ],
       ),
       Text(_lastSync(context, c), style: _small),
-      const Text('No recovery backup in this trial', style: _small),
+      const Divider(height: 24),
+      Text(_checkSummary(c), style: _small),
+      TextButton.icon(
+        onPressed: () =>
+            _open(context, (_) => _RecoveryPage(c, files ?? BackupFiles())),
+        icon: const Icon(Icons.shield_outlined),
+        label: const Text('Backup & recovery'),
+      ),
     ]),
     const SizedBox(height: 24),
     _Library(c),

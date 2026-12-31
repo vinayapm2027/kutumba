@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'inventory.dart';
+import 'backup.dart';
 import 'nearby.dart';
 import 'sample.dart';
 import 'record.dart';
@@ -41,6 +42,62 @@ class TrialController extends ChangeNotifier {
   bool get hasLoan => _local.hasLoan;
   List<FamilyRecord> get records => _local.all;
   bool _saving = false;
+  Inventory get inventory => _local;
+  Map<String, BackupCheck> _checks = {};
+  Map<String, BackupCheck> get checks => Map.unmodifiable(_checks);
+  bool get _canChange =>
+      !_disposed &&
+      !_saving &&
+      _session == null &&
+      stage == TrialStage.home &&
+      !storageFailure;
+
+  Future<bool> restore(Snapshot snapshot) async {
+    if (!_canChange || !_local.isEmpty) return false;
+    _saving = true;
+    try {
+      await _write;
+      if (!_local.isEmpty) return false;
+      _local = await _store.restoreNew(snapshot.inventory);
+      if (!_disposed) notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      _saving = false;
+    }
+  }
+
+  Future<bool> recordCheck(String drive, Snapshot snapshot) async {
+    if (!_canChange ||
+        !['A', 'B'].contains(drive) ||
+        snapshot.inventory.receipt != _local.receipt) {
+      return false;
+    }
+    _saving = true;
+    try {
+      await _write;
+      if (snapshot.inventory.receipt != _local.receipt) return false;
+      final next = {
+        ..._checks,
+        drive: BackupCheck(
+          _local.receipt,
+          DateTime.now().toUtc(),
+          snapshot.created,
+          snapshot.card,
+        ),
+      };
+      await _store.saveChecks(next);
+      _checks = next;
+      if (!_disposed) notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      _saving = false;
+    }
+  }
+
   Future<bool> saveRecord(FamilyRecord record) async {
     if (_saving ||
         _session != null ||
@@ -89,6 +146,7 @@ class TrialController extends ChangeNotifier {
     try {
       await _write;
       _local = await _store.read();
+      _checks = await _store.readChecks();
       storageFailure = false;
       _show(TrialStage.home);
     } catch (_) {

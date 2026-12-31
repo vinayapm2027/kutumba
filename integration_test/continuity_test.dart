@@ -9,6 +9,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:kutumba/inventory.dart';
+import 'package:kutumba/backup.dart';
+import 'package:kutumba/backup_io.dart';
 import 'package:kutumba/main.dart' as app;
 import 'package:kutumba/nearby.dart';
 import 'package:kutumba/sample.dart';
@@ -179,4 +181,46 @@ void main() {
       await folder.delete(recursive: true);
     }
   });
+  testWidgets(
+    'Reopen an encrypted handoff and restore into separate device storage',
+    (tester) async {
+      app.main();
+      await _waitFor(tester, 'Start here');
+      final data = await rootBundle.load(SampleLoan.assetPath);
+      final item = Inventory.sample(Uint8List.sublistView(data));
+      final synthetic = newPaperCode();
+      var file = await createBackup(item, synthetic);
+      final directory = await Directory.systemTemp.createTemp(
+        'kutumba-clean-restore',
+      );
+      File? handoff;
+      try {
+        if (Platform.isIOS) {
+          final files = BackupFiles();
+          final name = await files.write(file);
+          handoff = (await files.choices()).singleWhere(
+            (e) => e.uri.pathSegments.last == name,
+          );
+          file = (await files.read(handoff))!;
+        }
+        final copy = await openBackup(file, synthetic);
+        final destination = TrialStore(
+          () async => directory,
+          app.DeviceProtection(),
+        );
+        await destination.restoreNew(copy.inventory);
+        final restored = await destination.read();
+        expect(restored.receipt, item.receipt);
+        expect(restored.pending, isTrue);
+        expect(restored.lastSync, isNull);
+        await expectLater(
+          destination.restoreNew(copy.inventory),
+          throwsStateError,
+        );
+      } finally {
+        await handoff?.delete();
+        await directory.delete(recursive: true);
+      }
+    },
+  );
 }

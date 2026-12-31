@@ -9,6 +9,7 @@ const required = [
   'Save, reopen from native storage and read the emergency statement',
   'Exchange the bundled image between two TLS sessions on this device',
   'Protect a manual deposit and reject modified local data',
+  'Reopen an encrypted handoff and restore into separate device storage',
 ];
 
 export function verify(report, run) {

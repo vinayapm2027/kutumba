@@ -121,6 +121,32 @@ abstract interface class FileProtection {
   Future<Uint8List> open(Uint8List bytes);
 }
 
+/// A verification is local evidence about a file the person identified as A
+/// or B. No secret, removable-media identity or file path is retained.
+final class BackupCheck {
+  const BackupCheck(this.receipt, this.checked, this.created, this.card);
+  final String receipt;
+  final DateTime checked;
+  final DateTime created;
+  final String card;
+  Map<String, Object> get json => {
+    'receipt': receipt,
+    'checked': checked.toUtc().toIso8601String(),
+    'created': created.toUtc().toIso8601String(),
+    'card': card,
+  };
+  factory BackupCheck.parse(Map<String, dynamic> json) {
+    final card = json['card'] as String;
+    if (!RegExp(r'^[A-F0-9]{8}$').hasMatch(card)) throw const FormatException();
+    return BackupCheck(
+      json['receipt'] as String,
+      DateTime.parse(json['checked'] as String),
+      DateTime.parse(json['created'] as String),
+      card,
+    );
+  }
+}
+
 /// File replacement always stages ciphertext, including the local receipt.
 /// Old plaintext files can only contain the exact public Phase 1 fixture.
 class TrialStore {
@@ -128,6 +154,36 @@ class TrialStore {
   final Future<Directory> Function() _directory;
   final FileProtection _protection;
   static const _name = 'kutumba-inventory-v2.bin';
+
+  Future<File> _checks() async =>
+      File.fromUri((await _directory()).uri.resolve('kutumba-checks-v1.bin'));
+
+  Future<Map<String, BackupCheck>> readChecks() async {
+    // Losing a status marker must never block access to the vault.
+    try {
+      final file = await _checks();
+      if (!await file.exists() || await file.length() > 4096) return {};
+      final data = jsonDecode(
+        utf8.decode(await _protection.open(await file.readAsBytes())),
+      ) as Map<String, dynamic>;
+      if (data.keys.any((k) => k != 'A' && k != 'B')) return {};
+      return data.map(
+        (k, v) => MapEntry(k, BackupCheck.parse(v as Map<String, dynamic>)),
+      );
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveChecks(Map<String, BackupCheck> checks) async {
+    final file = await _checks();
+    final tmp = File('${file.path}.tmp');
+    final bytes = utf8.encode(
+      jsonEncode(checks.map((k, v) => MapEntry(k, v.json))),
+    );
+    await tmp.writeAsBytes(await _protection.seal(bytes), flush: true);
+    await tmp.rename(file.path);
+  }
 
   Future<Inventory> read() async {
     final dir = await _directory();
@@ -175,6 +231,41 @@ class TrialStore {
       time,
       data['pending'] as bool,
     );
+  }
+
+  /// Restore a separately verified candidate only to unused storage.
+  /// No existing file (including an unreadable or legacy one) can be replaced.
+  Future<Inventory> restoreNew(Inventory snapshot) async {
+    if (snapshot.isEmpty) throw const FormatException();
+    final dir = await _directory();
+    final file = File.fromUri(dir.uri.resolve(_name));
+    final legacy = File.fromUri(dir.uri.resolve('kutumba-trial-v1.json'));
+    if (await file.exists() || await legacy.exists()) {
+      throw StateError('Requires empty storage.');
+    }
+    final staged = await dir.createTemp('recovery-');
+    try {
+      final candidate = TrialStore(() async => staged, _protection);
+      final clean = Inventory.fromPayload(snapshot.payload);
+      await candidate.save(clean);
+      final check = await candidate.read();
+      if (check.receipt != clean.receipt ||
+          !check.pending ||
+          check.lastSync != null) {
+        throw const FormatException();
+      }
+      if (await file.exists() || await legacy.exists()) {
+        throw StateError('Storage changed.');
+      }
+      await File.fromUri(staged.uri.resolve(_name)).rename(file.path);
+      return check;
+    } finally {
+      try {
+        await staged.delete(recursive: true);
+      } on FileSystemException {
+        /* Only sealed temporary files can remain. */
+      }
+    }
   }
 
   Future<void> save(Inventory inventory) async {
