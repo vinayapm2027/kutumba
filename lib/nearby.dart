@@ -93,12 +93,15 @@ String _displayCode(List<int> der) {
   );
 }
 
-Future<({SecurityContext context, String code})> _hostIdentity() async {
+Future<({SecurityContext context, String code})> _hostIdentity({
+  required bool usePkcs12,
+}) async {
   final id = await Isolate.run(_identity);
   final context = SecurityContext()
     ..minimumTlsProtocolVersion = TlsProtocolVersion.tls1_2;
-  if (Platform.isIOS) {
-    // Dart's iOS SecurityContext imports both objects from one PKCS#12.
+  if (usePkcs12) {
+    // Use the same PKCS#12 for both calls. Loading just the private key can
+    // succeed but leave the iOS TLS server without a certificate to present.
     final random = Random.secure();
     final password = base64UrlEncode(
       List.generate(24, (_) => random.nextInt(256)),
@@ -109,6 +112,7 @@ Future<({SecurityContext context, String code})> _hostIdentity() async {
       password: password,
       certPbe: 'PBE-SHA1-3DES',
     );
+    context.useCertificateChainBytes(p12, password: password);
     context.usePrivateKeyBytes(p12, password: password);
   } else {
     context.useCertificateChainBytes(utf8.encode(id.certificate));
@@ -135,13 +139,17 @@ Stream<String> _frames(Stream<Uint8List> stream) async* {
 /// Single-use foreground session. Both users must compare the displayed
 /// certificate fingerprint in person. The server accepts exactly one socket.
 class NearbySession {
-  NearbySession() : _port = 47382, _test = false;
+  NearbySession() : _port = 47382, _test = false, _usePkcs12 = Platform.isIOS;
 
   // This path can only use loopback and exists for real socket tests.
-  NearbySession.loopback(int port) : _port = port, _test = true;
+  NearbySession.loopback(int port, {bool usePkcs12 = false})
+    : _port = port,
+      _test = true,
+      _usePkcs12 = Platform.isIOS || usePkcs12;
 
   final int _port;
   final bool _test;
+  final bool _usePkcs12;
   bool _closed = false;
   bool _host = false;
   bool _started = false;
@@ -178,7 +186,7 @@ class NearbySession {
     InternetAddress local,
     void Function(String) ready,
   ) async {
-    final id = await _hostIdentity();
+    final id = await _hostIdentity(usePkcs12: _usePkcs12);
     _checkOpen();
     final server = await ServerSocket.bind(local, _port);
     if (_closed) {

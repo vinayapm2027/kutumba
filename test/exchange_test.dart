@@ -108,6 +108,14 @@ void main() {
       }
     });
   }
+  test(
+    'the iOS PKCS#12 host presents the certificate used for pairing',
+    () async {
+      host = NearbySession.loopback(port, usePkcs12: true);
+      final result = await sync(fixture, const Inventory.empty());
+      expect(SampleLoan.validImage(result.last.statement!), isTrue);
+    },
+  );
   test('two empty devices cannot falsely report success', () async {
     await expectLater(
       sync(const Inventory.empty(), const Inventory.empty()),
