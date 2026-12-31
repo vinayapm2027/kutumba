@@ -52,14 +52,18 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: dart analyze --fatal-infos
       - run: node --test .github/scripts/run-ios-tests.test.mjs
-      - run: dart run test:test test/sample_test.dart test/exchange_test.dart test/backup_test.dart
+      - run: dart run test:test test/sample_test.dart test/exchange_test.dart test/backup_test.dart test/filing_test.dart
       - run: dart run tools/recovery_drill.dart
       - run: flutter test --no-pub test/ui_test.dart
       - name: Build Android ARM64 trial
         if: runner.os == 'Linux'
         # Regenerate native plugin registration without test-only plugins.
         run: |
+          node tools/prepare-ocr.mjs
           flutter build apk --release --target-platform android-arm64
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          unzip -p "$APK" assets/tessdata/eng.traineddata | cmp - android/app/src/main/assets/tessdata/eng.traineddata
+          unzip -Z1 "$APK" | grep -Fx 'lib/arm64-v8a/libtesseract.so'
           git diff --exit-code -- pubspec.lock
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: runner.os == 'Linux'

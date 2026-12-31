@@ -1,6 +1,9 @@
 package org.kutumba.kutumba
 
 import android.app.Activity
+import android.graphics.BitmapFactory
+import com.googlecode.tesseract.android.TessBaseAPI
+import java.io.File
 import android.content.Intent
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -21,6 +24,8 @@ class MainActivity : FlutterActivity() {
                 try {
                     when (call.method) {
                         "directory" -> result.success(noBackupFilesDir.absolutePath)
+                        "readScreenshot" -> recognize(call.arguments as ByteArray, result)
+                        "chooseScreenshot" -> chooseLocalDocument(null, result, true)
                         "exportBackup", "importBackup" -> {
                             val bytes = if (call.method == "exportBackup") call.arguments as ByteArray else null
                             chooseLocalDocument(bytes, result)
@@ -34,16 +39,55 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    private fun recognize(jpeg: ByteArray, result: MethodChannel.Result) {
+        require(jpeg.size <= 460000)
+        Thread {
+            try {
+                val base = File(noBackupFilesDir, "english")
+                val model = File(base, "tessdata/eng.traineddata")
+                synchronized(MainActivity::class.java) {
+                    if (model.length() != 4113088L) {
+                        check(model.parentFile!!.isDirectory || model.parentFile!!.mkdirs())
+                        val temp = File(model.parentFile, "english.tmp")
+                        assets.open("tessdata/eng.traineddata").use { source ->
+                            temp.outputStream().use { source.copyTo(it) }
+                        }
+                        check(temp.length() == 4113088L && temp.renameTo(model))
+                    }
+                }
+                val bitmap = requireNotNull(BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size))
+                val tess = TessBaseAPI()
+                val answer = try {
+                    check(tess.init(base.absolutePath, "eng"))
+                    tess.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK)
+                    tess.setImage(bitmap)
+                    val text = tess.getUTF8Text().orEmpty()
+                    // A low overall confidence must not populate financial values.
+                    mapOf("text" to text.take(16000), "confidence" to tess.meanConfidence())
+                } finally {
+                    tess.recycle()
+                    bitmap.recycle()
+                }
+                runOnUiThread { result.success(answer) }
+            } catch (_: Exception) {
+                runOnUiThread { result.error("recognition", "Could not read this crop.", null) }
+            } catch (_: LinkageError) {
+                runOnUiThread { result.error("recognition", "Reader unavailable.", null) }
+            }
+        }.start()
+    }
+
+    private var imageRequest = false
     private val requestFile = 4631
     private var pendingFile: MethodChannel.Result? = null
     private var exportBytes: ByteArray? = null
 
-    private fun chooseLocalDocument(bytes: ByteArray?, result: MethodChannel.Result) {
+    private fun chooseLocalDocument(bytes: ByteArray?, result: MethodChannel.Result, image: Boolean = false) {
         check(pendingFile == null)
         val intent = Intent(if (bytes == null) Intent.ACTION_OPEN_DOCUMENT else Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-        intent.type = if (bytes == null) "*/*" else "application/octet-stream"
+        intent.type = if (image) "image/*" else if (bytes == null) "*/*" else "application/octet-stream"
         if (bytes != null) {
             val id = java.util.UUID.randomUUID().toString().take(8)
             intent.putExtra(Intent.EXTRA_TITLE, "Kutumba-${System.currentTimeMillis()}-$id.kutumba")
@@ -51,6 +95,7 @@ class MainActivity : FlutterActivity() {
         @Suppress("DEPRECATION")
         startActivityForResult(intent, requestFile)
         exportBytes = bytes
+        imageRequest = image
         pendingFile = result
     }
 
@@ -63,6 +108,8 @@ class MainActivity : FlutterActivity() {
         }
         val result = pendingFile ?: return
         val bytes = exportBytes
+        val limit = if (imageRequest) 12000000 else 8001024
+        imageRequest = false
         pendingFile = null
         exportBytes = null
         val uri = data?.data
@@ -87,7 +134,7 @@ class MainActivity : FlutterActivity() {
                         while (true) {
                             val n = input.read(buffer)
                             if (n < 0) break
-                            require(out.size() + n <= 2001024)
+                            require(out.size() + n <= limit)
                             out.write(buffer, 0, n)
                         }
                     }

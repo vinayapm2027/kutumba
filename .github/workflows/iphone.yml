@@ -1,5 +1,7 @@
 name: iPhone trial package
 on:
+  push:
+    branches: [phase-4-assisted-filing]
   workflow_dispatch:
     inputs:
       mac:
@@ -37,7 +39,7 @@ jobs:
           set -euo pipefail
           app=build/ios/iphoneos/Runner.app
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms:0' "$app/Info.plist")" = iPhoneOS
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$app/Info.plist")" = 'Kutumba Trial'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$app/Info.plist")" = 'Kutumba Filing'
           test ! -e "$app/embedded.mobileprovision"
           xcrun lipo "$app/Runner" -verify_arch arm64
           xcrun lipo "$app/Frameworks/App.framework/App" -verify_arch arm64

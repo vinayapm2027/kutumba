@@ -4,6 +4,9 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:kutumba/record.dart';
+import 'package:kutumba/document.dart';
+import 'package:kutumba/filing.dart';
+import 'package:kutumba/fictional.dart';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -220,6 +223,31 @@ void main() {
       } finally {
         await handoff?.delete();
         await directory.delete(recursive: true);
+      }
+    },
+  );
+  testWidgets(
+    'Read new English loan and fund images through the native offline reader',
+    (tester) async {
+      app.main();
+      await _waitFor(tester, 'Start here');
+      const channel = MethodChannel('kutumba/trial');
+      for (final (name, kind, value) in [
+        ('Home loan', RecordKind.loan, '1842600'),
+        ('Mutual fund', RecordKind.investment, '359620'),
+      ]) {
+        final jpg = cropPicture(practiceImage(name), const Area.all(), []);
+        final result = await channel.invokeMapMethod<String, dynamic>(
+          'readScreenshot',
+          jpg,
+        );
+        final fields = suggestFields(
+          result!['text'] as String,
+          confidence: result['confidence'] as int,
+        );
+        expect(fields.kind, kind);
+        expect(fields['amount'], value);
+        if (kind == RecordKind.loan) expect(fields['paymentAmount'], '26400');
       }
     },
   );

@@ -2,6 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import 'package:flutter/foundation.dart' show compute;
+
+import 'document.dart';
+import 'fictional.dart';
+import 'filing.dart';
 import 'backup.dart';
 import 'backup_io.dart';
 
@@ -13,6 +18,7 @@ import 'sample.dart';
 
 part 'records_ui.dart';
 part 'editor.dart';
+part 'filing_ui.dart';
 part 'recovery_ui.dart';
 
 const _jade = Color(0xff125a49);

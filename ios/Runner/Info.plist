@@ -11,7 +11,9 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>CFBundleDisplayName</key>
-	<string>Kutumba Trial</string>
+	<string>Kutumba Filing</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose limited access for the fictional screenshots you want to read locally. Kutumba never requests a cloud download.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Share fictional family records and the sample statement directly with the other phone on this Wi-Fi network.</string>
 	<key>CFBundleExecutable</key>

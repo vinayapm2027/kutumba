@@ -28,12 +28,13 @@ class _LibraryState extends State<_Library> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     final records = c.records;
+    final repeated = sharedSourceIds(records);
     final filters = [
       'All',
       'Assets',
       'Liabilities',
       if (records.any((r) => r.archived)) 'Archived',
-      if (_hasConflicts(records)) 'Review',
+      if (_hasConflicts(records) || repeated.isNotEmpty) 'Review',
     ];
     final visible = filters.contains(filter) ? filter : 'All';
     final matches =
@@ -45,7 +46,8 @@ class _LibraryState extends State<_Library> {
                     'Archived' => r.archived,
                     'Assets' => !r.archived && !r.kind.debt,
                     'Liabilities' => !r.archived && r.kind.debt,
-                    'Review' => _copies(c, r).length > 1,
+                    'Review' =>
+                      _copies(c, r).length > 1 || repeated.contains(r.id),
                     _ => !r.archived,
                   },
             )
@@ -87,6 +89,23 @@ class _LibraryState extends State<_Library> {
           ],
         ),
         _gap,
+        OutlinedButton.icon(
+          icon: const Icon(Icons.document_scanner_outlined),
+          label: const Text('File a screenshot'),
+          onPressed: () async {
+            final saved = await Navigator.push<bool>(
+              context,
+              MaterialPageRoute(builder: (_) => _FilingPage(c)),
+            );
+            if (mounted && saved == true) {
+              setState(() {
+                search.clear();
+                filter = 'All';
+              });
+            }
+          },
+        ),
+        _gap,
         if (records.isNotEmpty) ...[
           TextField(
             key: const ValueKey('search'),
@@ -117,6 +136,15 @@ class _LibraryState extends State<_Library> {
                 ),
             ],
           ),
+          if (repeated.isNotEmpty) ...[
+            _gap,
+            _panel([
+              const Text('Check for duplicate holdings', style: _strong),
+              const Text(
+                'One screenshot is linked to separate records. Choose Review and compare them before using either amount.',
+              ),
+            ], color: _sand),
+          ],
           if (_hasConflicts(records)) ...[
             _gap,
             _panel([
@@ -249,7 +277,13 @@ Widget _urgent(BuildContext context, TrialController c) {
       style: _small,
     ),
     _gap,
-    if (_copies(c, first).length > 1) ...[
+    if (sharedSourceIds(active).contains(first.id)) ...[
+      const Text(
+        'Another record uses the same screenshot. Review both before acting.',
+        style: _strong,
+      ),
+      _row(context, c, first),
+    ] else if (_copies(c, first).length > 1) ...[
       const Text(
         'Two versions need review. Compare them before using these details.',
         style: _strong,
@@ -331,6 +365,28 @@ List<Widget> _information(
         f,
       ],
     ]),
+    if (r.filing?.jpeg case final photo?) ...[
+      _gap,
+      FilledButton.tonalIcon(
+        icon: const Icon(Icons.image_outlined),
+        label: const Text('View attached image'),
+        onPressed: () => _open(
+          ctx,
+          (_) => _Page([
+            _title(r.name),
+            const Text('Saved screenshot · Pinch to zoom', style: _small),
+            _gap,
+            InteractiveViewer(
+              maxScale: 6,
+              child: Image.memory(
+                photo,
+                semanticLabel: 'Approved screenshot of ${r.name}',
+              ),
+            ),
+          ]),
+        ),
+      ),
+    ],
     if (r == FamilyRecord.example && image != null) ...[
       _gap,
       FilledButton.tonalIcon(
@@ -427,6 +483,13 @@ Widget _detail(BuildContext ctx, TrialController c, FamilyRecord item) {
       _title('Review edits'),
       const Text(
         'Compare the saved copies. Choosing a version applies to the whole record.',
+      ),
+      _gap,
+    ],
+    if (sharedSourceIds(c.records).contains(item.id)) ...[
+      const Text(
+        'Possible duplicate · Check other records under Review. Archive a duplicate only if you are sure.',
+        style: TextStyle(color: _ochre),
       ),
       _gap,
     ],

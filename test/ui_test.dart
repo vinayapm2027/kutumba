@@ -3,6 +3,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart' show MethodChannel;
+import 'package:material_ui/material_ui.dart' show FilledButton;
+import 'package:kutumba/fictional.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kutumba/controller.dart';
 import 'package:kutumba/sample.dart';
@@ -151,7 +154,71 @@ Future<void> _write(WidgetTester tester, int index, String value) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _imageAction(WidgetTester tester, String label) async {
+  final button = find.ancestor(
+    of: find.text(label),
+    matching: find.byType(FilledButton),
+  );
+  await tester.ensureVisible(button);
+  await tester.pumpAndSettle();
+  final dynamic callback = tester.widget<FilledButton>(button).onPressed;
+  await tester.runAsync(() async {
+    await callback();
+  });
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets(
+    'Image suggestions require selection and confirmation and repeated imports are blocked',
+    (tester) async {
+      const channel = MethodChannel('kutumba/trial');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final pixels = practiceImage('Fixed deposit');
+      int calls = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'chooseScreenshot') return pixels;
+        expect(call.method, 'readScreenshot');
+        expect((call.arguments as Uint8List).take(2), [255, 216]);
+        calls++;
+        return {
+          'text': examples['Fixed deposit']!.join('\n'),
+          'confidence': 90,
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final c = _Trial();
+      await tester.pumpWidget(KutumbaApp(controller: c));
+      await _tap(tester, 'File a screenshot');
+      await _imageAction(tester, 'Choose local image');
+      expect(c.records, isEmpty);
+      await _imageAction(tester, 'Read on this phone');
+      expect(find.text('Check the suggestions'), findsOneWidget);
+      expect(find.textContaining('Save details only.'), findsOneWidget);
+      await _tap(tester, 'Balance or value · ₹2,50,000');
+      await _tap(tester, 'Keep edited image');
+      await _tap(tester, 'Review record');
+      expect(c.records, isEmpty);
+      await _write(tester, 0, 'Savings');
+      await _write(tester, 1, 'Joint');
+      await _write(tester, 2, 'Desk');
+      await _tap(tester, 'Save record');
+      await _tap(tester, 'Go back');
+      expect(c.records, isEmpty);
+      await _tap(tester, 'Save record');
+      await _tap(tester, 'Confirm and save');
+      expect(c.records.single['amount'], '250000');
+      expect(c.records.single['institution'], isEmpty);
+      expect(c.records.single.filing!.jpeg, isNotNull);
+      await _tap(tester, 'File a screenshot');
+      await _imageAction(tester, 'Choose local image');
+      expect(find.text('Already filed'), findsOneWidget);
+      expect(c.records, hasLength(1));
+      expect(calls, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
   final saved = FamilyRecord(
     id: newRecordId(),
     kind: RecordKind.deposit,

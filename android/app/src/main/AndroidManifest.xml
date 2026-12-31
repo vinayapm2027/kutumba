@@ -2,7 +2,7 @@
     <!-- Android requires this for TCP on a local Wi-Fi subnet. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:label="Kutumba Trial"
+        android:label="Kutumba Filing"
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
         android:name="${applicationName}"

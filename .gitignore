@@ -1,3 +1,7 @@
+# Generated only by the pinned, build-time Android OCR preparation step.
+/android/app/ocr-libs/
+/android/app/src/main/assets/tessdata/
+/android/app/src/main/assets/ocr-notices/
 # Miscellaneous
 /KUTUMBA-PLAN.md
 /private/

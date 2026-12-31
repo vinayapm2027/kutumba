@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:kutumba/record.dart';
+import 'package:kutumba/document.dart';
+import 'package:kutumba/fictional.dart';
 
 import 'package:test/test.dart';
 import 'package:kutumba/inventory.dart';
@@ -99,7 +101,9 @@ void main() {
         },
       ),
     );
-    final results = await Future.wait([first, second], eagerError: true);
+    // Wait for both directory writers to stop before tearDown. A simulated
+    // failure on one side can arrive while the peer is still flushing.
+    final results = await Future.wait([first, second]);
     expect(saves, 2);
     await hostStore.save(results.first);
     await guestStore.save(results.last);
@@ -258,6 +262,26 @@ void main() {
       expect(inv.receipt, out.first.receipt);
       expect(inv.pending, isFalse);
       expect(inv.lastSync, isNotNull);
+    }
+  });
+  test('retained screenshot crosses TLS and reopens on both sides', () async {
+    final source = practiceImage('Fixed deposit');
+    final jpg = cropPicture(source, const Area.all(), [
+      const Area(.2, .2, .6, .4),
+    ]);
+    final imported = deposit.revise(
+      imported: Filing([imageDigest(source)], image: jpg),
+    );
+    final original = const Inventory.empty().put(deposit);
+    final result = await sync(original.put(imported), original);
+    for (final inv in [
+      ...result,
+      await guestStore.read(),
+      await hostStore.read(),
+    ]) {
+      expect(inv.records.single.revision, imported.revision);
+      expect(imageDigest(inv.records.single.filing!.jpeg!), imageDigest(jpg));
+      expect(inv.pending, isFalse);
     }
   });
   test('a rejected local save cannot mark a manual edit delivered', () async {

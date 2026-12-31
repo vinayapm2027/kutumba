@@ -10,6 +10,7 @@ const required = [
   'Exchange the bundled image between two TLS sessions on this device',
   'Protect a manual deposit and reject modified local data',
   'Reopen an encrypted handoff and restore into separate device storage',
+  'Read new English loan and fund images through the native offline reader',
 ];
 
 export function verify(report, run) {

@@ -61,7 +61,7 @@ final class InvalidPeer implements Exception {
 
 const _maxFrame = maxInventoryBytes;
 const _trialName = 'Kutumba Trial';
-const _hello = 'kutumba-trial-2/confirmed';
+const _hello = 'kutumba-trial-4/confirmed';
 
 String _displayCode(List<int> der) {
   final hex = sha256.convert(der).toString().toUpperCase();

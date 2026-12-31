@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 
 import 'sample.dart';
+import 'document.dart';
 
 enum RecordKind {
   cash('Cash & savings'),
@@ -162,6 +163,7 @@ final class FamilyRecord {
     required Map<String, String> values,
     this.currency = 'INR',
     this.archived = false,
+    this.filing,
     Iterable<String> parents = const [],
   }) : fields = Map.unmodifiable({
          for (final k in recordFields.keys)
@@ -191,6 +193,7 @@ final class FamilyRecord {
     }
   }
 
+  final Filing? filing;
   final String id;
   final RecordKind kind;
   final Map<String, String> fields;
@@ -213,6 +216,7 @@ final class FamilyRecord {
     'archived': archived,
     'fields': fields,
     'ancestors': ancestors,
+    if (filing != null) 'filing': filing!.json,
   };
   late final String revision = sha256
       .convert(utf8.encode(jsonEncode(json)))
@@ -241,6 +245,7 @@ final class FamilyRecord {
     RecordKind? type,
     String? unit,
     bool? archive,
+    Filing? imported,
     Iterable<FamilyRecord> also = const [],
   }) => FamilyRecord(
     id: id,
@@ -248,6 +253,14 @@ final class FamilyRecord {
     values: values ?? fields,
     currency: unit ?? currency,
     archived: archive ?? archived,
+    filing:
+        imported ??
+        (also.any((r) => r.filing != null)
+            ? Filing({
+                ...?filing?.sources,
+                for (final r in also) ...?r.filing?.sources,
+              }, image: filing?.jpeg)
+            : filing),
     parents: [
       ...ancestors,
       revision,
@@ -257,7 +270,7 @@ final class FamilyRecord {
 
   factory FamilyRecord.decode(Object? data) {
     if (data is! Map<String, dynamic> ||
-        data.length != 6 ||
+        data.length != (data.containsKey('filing') ? 7 : 6) ||
         data['id'] is! String ||
         data['archived'] is! bool ||
         data['currency'] is! String ||
@@ -277,6 +290,7 @@ final class FamilyRecord {
     }
     return FamilyRecord(
       id: data['id'] as String,
+      filing: data.containsKey('filing') ? Filing.decode(data['filing']) : null,
       kind: kinds.single,
       values: fields.cast<String, String>(),
       currency: data['currency'] as String,
@@ -303,6 +317,21 @@ final class FamilyRecord {
       'contact': SampleLoan.contact,
     },
   );
+}
+
+/// Two partners can attach the same source to different existing records
+/// while offline. Preserve both and flag the link until one is archived.
+Set<String> sharedSourceIds(Iterable<FamilyRecord> rows) {
+  final owners = <String, String>{};
+  final result = <String>{};
+  for (final row in rows) {
+    if (row.archived) continue;
+    for (final source in row.filing?.sources ?? const <String>[]) {
+      final first = owners.putIfAbsent(source, () => row.id);
+      if (first != row.id) result.addAll([first, row.id]);
+    }
+  }
+  return result;
 }
 
 int emergencyOrder(FamilyRecord a, FamilyRecord b) {

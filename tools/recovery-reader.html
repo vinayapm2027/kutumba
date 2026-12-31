@@ -16,7 +16,7 @@ button:disabled{opacity:.55}#clear{color:#125a49;background:#e4f2ea}#status{font
 dt{color:#516761;font-size:.9em}dd{font-weight:600;margin:0 0 .6em}img{display:block;max-width:100%;margin-top:1em}details{margin:1em 0}
 @media print{body{display:none}}
 </style>
-<header><small>KUTUMBA &nbsp; / &nbsp; OFFLINE READER &nbsp; / &nbsp; TRIAL 0.3</small>
+<header><small>KUTUMBA &nbsp; / &nbsp; OFFLINE READER &nbsp; / &nbsp; TRIAL 0.4</small>
 <h1>Read a recovery copy</h1>
 <p>Use a trusted, offline computer. This reader works without Kutumba or either phone. Open only a trusted copy of this page on disk. It has no save, upload or sync function.</p></header>
 <aside>Fictional data only. A valid backup can be old. Check the date and compare surviving copies. Anyone with the file and matching paper card can read its contents.</aside>
@@ -37,7 +37,7 @@ async function decodeBackup(bytes,input) {
   const check=value=>{if(!value)throw new Error('Invalid backup')};
   const hex=data=>Array.from(data,v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();
   const digest=async data=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',data)));
-  check(bytes.length>68&&bytes.length<=2001024&&String.fromCharCode(...bytes.slice(0,8))==='KUTUMBA1');
+  check(bytes.length>68&&bytes.length<=8001024&&String.fromCharCode(...bytes.slice(0,8))==='KUTUMBA1');
   const text=input.toUpperCase().replace(/[\s-]/g,'');
   check(/^[A-F0-9]{72}$/.test(text));
   const raw=new Uint8Array(text.slice(0,64).match(/../g).map(s=>parseInt(s,16)));
@@ -57,13 +57,24 @@ async function decodeBackup(bytes,input) {
   const inv=data.inventory;
   check(typeof data.created==='string'&&Number.isFinite(Date.parse(data.created))&&typeof data.pending==='boolean');
   check(data.lastSync===null?data.pending:typeof data.lastSync==='string'&&Number.isFinite(Date.parse(data.lastSync)));
-  check(inv.schema===2&&Array.isArray(inv.records)&&inv.records.length<=200);
+  check([2,3].includes(inv.schema)&&Array.isArray(inv.records)&&inv.records.length<=200);
+  check((inv.schema===3)===inv.records.some(r=>Object.hasOwn(r,'filing')));
   for(const row of inv.records){
     check(typeof row.archived==='boolean'&&/^[0-9a-f]{32}$/.test(row.id)&&
       ['cash','deposit','investment','property','otherAsset','loan','card','otherDebt'].includes(row.kind)&&
       ['INR','USD','GBP','EUR'].includes(row.currency)&&Array.isArray(row.ancestors)&&row.ancestors.length<=256);
     check(['name','owner','location'].every(k=>typeof row.fields[k]==='string'&&row.fields[k].trim().length));
     check(Object.values(row.fields).every(v=>typeof v==='string'&&v.length<=400));
+    if(Object.hasOwn(row,'filing')){
+      const f=row.filing;
+      check(Array.isArray(f.sources)&&f.sources.length>0&&f.sources.length<=64&&f.sources.every(v=>/^[0-9a-f]{64}$/.test(v)));
+      if(Object.keys(f).length!==1){
+        check(Object.keys(f).length===3&&typeof f.jpeg==='string'&&f.jpeg.length<=613336);
+        const jpeg=Uint8Array.from(atob(f.jpeg),c=>c.charCodeAt(0));
+        check(jpeg.length<=460000&&jpeg[0]===255&&jpeg[1]===216&&jpeg.at(-2)===255&&jpeg.at(-1)===217);
+        check((await digest(jpeg)).toLowerCase()===f.sha256);
+      }
+    }
   }
   check(inv.records.length||inv.record);
   if('statement' in inv||'record' in inv){
@@ -97,6 +108,15 @@ function display(data){
   add(result,'h2','Backup from '+new Date(data.created).toLocaleString());
   add(result,'p','Last confirmed sync on the source phone · '+(data.lastSync?new Date(data.lastSync).toLocaleString():'Unknown'));
   if(data.pending)add(result,'aside','The source phone had changes waiting to sync.');
+  const seen=new Map(),review=new Set();
+  for(const row of inv.records){
+    if(row.archived)continue;
+    for(const key of row.filing?.sources||[]){
+      const previous=seen.get(key);
+      if(previous&&previous!==row.id){review.add(row.id);review.add(previous)}
+      seen.set(key,row.id);
+    }
+  }
   const labels={owner:'Owner',location:'Original documents',institution:'Institution',reference:'Last four digits',amount:'Balance or value',asOf:'As of',paymentAmount:'Next payment',due:'Due date',payment:'How it is paid',handler:'Who handles it',contact:'Who can help',notes:'Notes',bank:'Bank',balance:'Outstanding balance',instalment:'Next payment'};
   const rows=inv.records.slice().sort((a,b)=>Number(a.archived)-Number(b.archived)||(a.fields.due||'z').localeCompare(b.fields.due||'z'));
   if(inv.record)rows.push({kind:'Bundled example',fields:inv.record});
@@ -104,12 +124,20 @@ function display(data){
     const section=add(result,'article');
     add(section,'h2',row.fields.name);
     add(section,'p',(row.archived?'Archived · ':'')+row.kind);
+    if(review.has(row.id))add(section,'aside','Possible duplicate. Compare records that use the same screenshot.');
     if(counts.get(row.id)>1)add(section,'aside','Conflicting versions exist. Compare both before acting.');
     const list=add(section,'dl');
     for(const [key,label] of Object.entries(labels)){
       if(!Object.hasOwn(row.fields,key))continue;
       add(list,'dt',label);
       add(list,'dd',(['paymentAmount','amount'].includes(key)?row.currency+' ':'')+row.fields[key]);
+    }
+    if(row.filing?.jpeg){
+      const d=add(section,'details');
+      add(d,'summary','View attached image');
+      const img=add(d,'img');
+      img.alt='Approved screenshot for '+row.fields.name;
+      img.src='data:image/jpeg;base64,'+row.filing.jpeg;
     }
     if(!row.id&&inv.statement){
       const d=add(section,'details');
@@ -129,7 +157,7 @@ byId('open').onclick=async()=>{
     statusLine.textContent='Open this file locally in a browser that supports Web Crypto.';card.value='';return;
   }
   const file=source.files[0];
-  if(!file||file.size>2001024){statusLine.textContent='Choose a supported trial backup.';return}
+  if(!file||file.size>8001024){statusLine.textContent='Choose a supported trial backup.';return}
   byId('open').disabled=true;
   statusLine.textContent='Checking file…';
   const input=card.value;card.value='';

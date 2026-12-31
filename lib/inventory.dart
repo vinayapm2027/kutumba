@@ -7,7 +7,7 @@ import 'sample.dart';
 
 import 'package:crypto/crypto.dart';
 
-const maxInventoryBytes = 2000000;
+const maxInventoryBytes = 8000000;
 
 final class Inventory {
   const Inventory.empty()
@@ -35,7 +35,7 @@ final class Inventory {
   bool get isEmpty => !hasLoan && records.isEmpty;
   List<FamilyRecord> get all => [if (hasLoan) FamilyRecord.example, ...records];
   Map<String, Object> get payload => {
-    'schema': 2,
+    'schema': records.any((r) => r.filing != null) ? 3 : 2,
     'records': [for (final r in records) r.json],
     if (hasLoan) ...{
       'record': SampleLoan.record,
@@ -47,13 +47,16 @@ final class Inventory {
 
   factory Inventory.fromPayload(Object? value) {
     if (value is! Map<String, dynamic> ||
-        value['schema'] != 2 ||
+        !const [2, 3].contains(value['schema']) ||
         value['records'] is! List) {
       throw const FormatException('Wrong inventory format.');
     }
     final items = value['records'] as List;
     if (items.length > 200) throw const FormatException();
     final records = items.map(FamilyRecord.decode).toList();
+    if ((value['schema'] == 3) != records.any((r) => r.filing != null)) {
+      throw const FormatException();
+    }
     final rows = _merge(records);
     if (rows.length != items.length) {
       throw const FormatException('Invalid revisions.');
@@ -100,6 +103,13 @@ final class Inventory {
 
   Inventory put(FamilyRecord record) {
     final items = records.where((r) => r.id == record.id);
+    final existing = {for (final row in items) ...?row.filing?.sources};
+    final added = (record.filing?.sources.toSet() ?? <String>{})
+      ..removeAll(existing);
+    if (added.isNotEmpty &&
+        records.any((r) => r.filing?.sources.any(added.contains) ?? false)) {
+      throw const FormatException('This image has already been filed.');
+    }
     if (items.isEmpty
         ? record.ancestors.isNotEmpty
         : items.any((r) => !record.ancestors.contains(r.revision))) {

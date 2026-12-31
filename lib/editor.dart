@@ -1,7 +1,16 @@
 part of 'ui.dart';
 
 class _Editor extends StatefulWidget {
-  const _Editor(this.controller, {this.item});
+  const _Editor(
+    this.controller, {
+    this.item,
+    this.imported,
+    this.prefill = const {},
+    this.suggestedKind,
+  });
+  final Filing? imported;
+  final Map<String, String> prefill;
+  final RecordKind? suggestedKind;
   final TrialController controller;
   final FamilyRecord? item;
   @override
@@ -9,18 +18,27 @@ class _Editor extends StatefulWidget {
 }
 
 class _EditorState extends State<_Editor> {
-  late RecordKind kind = widget.item?.kind ?? RecordKind.deposit;
+  late RecordKind kind =
+      widget.item?.kind ?? widget.suggestedKind ?? RecordKind.deposit;
   late String currency = widget.item?.currency ?? 'INR';
   late final fields = {
     for (final key in recordFields.keys)
-      key: TextEditingController(text: widget.item?[key] ?? ''),
+      key: TextEditingController(
+        text: widget.prefill[key] ?? widget.item?[key] ?? '',
+      ),
   };
   final form = GlobalKey<FormState>();
+  final typeAnchor = GlobalKey();
   final anchors = {
     for (final key in recordFields.keys)
       key: GlobalKey<FormFieldState<String>>(),
   };
+  late bool needsKind =
+      widget.imported != null &&
+      widget.item == null &&
+      widget.suggestedKind == null;
   bool saving = false;
+  bool removeImage = false;
   int kindReset = 0;
   String? error;
 
@@ -35,6 +53,14 @@ class _EditorState extends State<_Editor> {
   Future<void> _save() async {
     if (saving) return;
     if (!form.currentState!.validate()) {
+      if (needsKind) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (typeAnchor.currentContext != null) {
+            Scrollable.ensureVisible(typeAnchor.currentContext!);
+          }
+        });
+        return;
+      }
       final first = anchors.values.firstWhere(
         (key) => key.currentState?.hasError == true,
       );
@@ -59,6 +85,57 @@ class _EditorState extends State<_Editor> {
             : text;
       }
     }
+    if (widget.imported != null) {
+      final item = widget.item;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(
+            item == null ? 'File this record?' : 'Update ${item.name}?',
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${kind.label} · $currency', style: _strong),
+                for (final key in recordFields.keys)
+                  if ((values[key] ?? '') != (item?[key] ?? '')) ...[
+                    const SizedBox(height: 8),
+                    Text(recordFields[key]!, style: _small),
+                    if (item != null && item[key].isNotEmpty)
+                      Text('Previously ${item[key]}'),
+                    Text(values[key] ?? 'Removed', style: _strong),
+                  ],
+                _gap,
+                Text(
+                  widget.imported!.jpeg == null
+                      ? 'No image will be saved.'
+                      : widget.imported!.json['sha256'] ==
+                            item?.filing?.json['sha256']
+                      ? 'Keeping the prior image.'
+                      : 'An image will be shared with this record.',
+                ),
+                const Text(
+                  'Check the amounts and dates. Both partners can see this after sync.',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Go back'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Confirm and save'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+    }
     setState(() {
       saving = true;
       error = null;
@@ -67,12 +144,22 @@ class _EditorState extends State<_Editor> {
       final item = widget.item;
       final data = item == null
           ? FamilyRecord(
-              id: newRecordId(),
+              id:
+                  widget.imported?.sources.first.substring(0, 32) ??
+                  newRecordId(),
+              filing: widget.imported,
               kind: kind,
               currency: currency,
               values: values,
             )
-          : item.revise(type: kind, values: values, unit: currency);
+          : item.revise(
+              type: kind,
+              values: values,
+              unit: currency,
+              imported: removeImage
+                  ? Filing(item.filing!.sources)
+                  : widget.imported,
+            );
       if (await widget.controller.saveRecord(data)) {
         if (mounted) Navigator.pop(context, true);
         return;
@@ -150,7 +237,27 @@ class _EditorState extends State<_Editor> {
   Widget build(BuildContext context) => PopScope(
     canPop: !saving,
     child: _Page([
-      _title(widget.item == null ? 'Add record' : 'Edit record'),
+      _title(
+        widget.imported != null
+            ? 'Check your record'
+            : widget.item == null
+            ? 'Add record'
+            : 'Edit record',
+      ),
+      if (widget.imported != null) ...[
+        const Text(
+          'Review every suggestion. Add the owner and where to find the original.',
+          style: _strong,
+        ),
+        _gap,
+      ],
+      if (widget.imported == null && widget.item?.filing?.jpeg != null)
+        CheckboxListTile(
+          value: removeImage,
+          onChanged: saving ? null : (v) => setState(() => removeImage = v!),
+          title: const Text('Remove attached image'),
+          subtitle: const Text('Earlier backups still contain it.'),
+        ),
       const Text(
         'Use fictional details only. Both partners will see all fields after sync, whoever owns the record.',
       ),
@@ -166,9 +273,11 @@ class _EditorState extends State<_Editor> {
           children: [
             _section('Essentials', [
               const SizedBox(height: 14),
+              SizedBox(key: typeAnchor),
               DropdownButtonFormField<RecordKind>(
                 key: ValueKey(kindReset),
-                initialValue: kind,
+                initialValue: needsKind ? null : kind,
+                validator: (v) => v == null ? 'Choose a record type' : null,
                 isExpanded: true,
                 decoration: const InputDecoration(
                   labelText: 'Type',
@@ -217,7 +326,10 @@ class _EditorState extends State<_Editor> {
                             return;
                           }
                         }
-                        setState(() => kind = next);
+                        setState(() {
+                          kind = next;
+                          needsKind = false;
+                        });
                       },
               ),
               _input('name', hint: kind.debt ? 'Home loan' : 'Rainy day fund'),

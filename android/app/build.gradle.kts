@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "org.kutumba.trial"
+        applicationId = "org.kutumba.filingtrial"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -40,6 +40,10 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+dependencies {
+    implementation(files("ocr-libs/tesseract.aar"))
 }
 
 flutter {

@@ -128,7 +128,7 @@ class _RecoveryState extends State<_RecoveryPage> with WidgetsBindingObserver {
       if (!mounted) return;
       if (options.isEmpty) {
         setState(
-          () => error = 'Use Files to copy a .kutumba file from your USB drive into On My iPhone → Kutumba Trial → Backups. Then try again.',
+          () => error = 'Use Files to copy a .kutumba file from your USB drive into On My iPhone → Kutumba Filing → Backups. Then try again.',
         );
         return;
       }
@@ -327,7 +327,7 @@ class _RecoveryState extends State<_RecoveryPage> with WidgetsBindingObserver {
       const SizedBox(height: 6),
       Text(
         widget.files.usesFiles
-            ? 'In Files, copy the encrypted file from the USB drive to On My iPhone → Kutumba Trial → Backups. Choose the copy you just brought back. On first use, tap below to create the folder.'
+            ? 'In Files, copy the encrypted file from the USB drive to On My iPhone → Kutumba Filing → Backups. Choose the copy you just brought back. On first use, tap below to create the folder.'
             : 'Connect a USB drive. Select the .kutumba file on the drive. Only a preview opens at first.',
         style: _small,
       ),
@@ -381,7 +381,7 @@ class _RecoveryState extends State<_RecoveryPage> with WidgetsBindingObserver {
           style: _strong,
         ),
         Text(
-          '${copy.conflicts} records to review · ${items.hasLoan ? 1 : 0} statements',
+          '${copy.conflicts} records to review · ${(items.hasLoan ? 1 : 0) + items.records.where((r) => r.filing?.jpeg != null).length} images',
           style: _small,
         ),
         Text('Paper card ${copy.card}', style: _small),
@@ -501,7 +501,7 @@ class _RecoveryState extends State<_RecoveryPage> with WidgetsBindingObserver {
           _gap,
           Text(
             widget.files.usesFiles
-                ? 'Open Files → On My iPhone → Kutumba Trial → Backups. Copy the new file to A, eject it, then copy it to B. Remove the local handoff copy after both copies are safely written.'
+                ? 'Open Files → On My iPhone → Kutumba Filing → Backups. Copy the new file to A, eject it, then copy it to B. Remove the local handoff copy after both copies are safely written.'
                 : 'Keep this dated file. Use Files to copy it to a second USB drive, or save another with the same card. Keep earlier versions.',
           ),
           _gap,

@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:kutumba/backup.dart';
 import 'package:kutumba/inventory.dart';
+import 'package:kutumba/document.dart';
+import 'package:kutumba/fictional.dart';
 import 'package:kutumba/record.dart';
 import 'package:kutumba/sample.dart';
 
@@ -11,7 +13,12 @@ Future<void> main() async {
   final fixture = Inventory.sample(
     await File(SampleLoan.assetPath).readAsBytes(),
   );
+  final originalImage = practiceImage('Fixed deposit');
+  final attachment = cropPicture(originalImage, const Area.all(), [
+    const Area(.1, .04, .7, .19),
+  ]);
   final deposit = FamilyRecord(
+    filing: Filing([imageDigest(originalImage)], image: attachment),
     id: 'a0000000000000000000000000000001',
     kind: RecordKind.deposit,
     values: {

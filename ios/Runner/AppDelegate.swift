@@ -2,6 +2,9 @@ import Flutter
 import UIKit
 import CryptoKit
 import Security
+import PhotosUI
+import Photos
+import Vision
 
 private enum ProtectionError: Error { case unavailable }
 
@@ -30,7 +33,90 @@ private func deviceKey(create: Bool) throws -> SymmetricKey {
 }
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, PHPickerViewControllerDelegate {
+  private var pendingImage: FlutterResult?
+
+  private func finish(_ value: Any?) {
+    let callback = pendingImage
+    pendingImage = nil
+    callback?(value)
+  }
+
+  private func chooseScreenshot(_ result: @escaping FlutterResult) {
+    guard pendingImage == nil else {
+      result(FlutterError(code: "busy", message: "Choose one image.", details: nil))
+      return
+    }
+    pendingImage = result
+    PHPhotoLibrary.requestAuthorization(for: .readWrite) { status in
+      DispatchQueue.main.async {
+        guard status == .authorized || status == .limited else {
+          self.finish(FlutterError(code: "permission", message: "Allow selected photos.", details: nil))
+          return
+        }
+        guard let presenter = UIApplication.shared.connectedScenes
+          .compactMap({ $0 as? UIWindowScene })
+          .flatMap({ $0.windows }).first(where: { $0.isKeyWindow })?.rootViewController,
+          presenter.presentedViewController == nil else {
+          self.finish(FlutterError(code: "busy", message: "Try again.", details: nil))
+          return
+        }
+        var config = PHPickerConfiguration(photoLibrary: PHPhotoLibrary.shared())
+        config.filter = .images
+        config.selectionLimit = 1
+        let picker = PHPickerViewController(configuration: config)
+        picker.delegate = self
+        picker.isModalInPresentation = true
+        presenter.present(picker, animated: true)
+      }
+    }
+  }
+
+  func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+    picker.dismiss(animated: true)
+    guard let selection = results.first else { finish(nil); return }
+    // Never load the item provider. Only an authorized, on-device asset can be read.
+    guard let id = selection.assetIdentifier,
+          let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject,
+          asset.pixelWidth * asset.pixelHeight <= 12000000 else {
+      finish(FlutterError(code: "local", message: "Select an allowed local screenshot.", details: nil))
+      return
+    }
+    let options = PHImageRequestOptions()
+    options.isNetworkAccessAllowed = false
+    options.deliveryMode = .highQualityFormat
+    options.version = .current
+    PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, _ in
+      DispatchQueue.main.async {
+        guard let data = data, data.count <= 12000000 else {
+          self.finish(FlutterError(code: "local", message: "Local image unavailable.", details: nil))
+          return
+        }
+        self.finish(FlutterStandardTypedData(bytes: data))
+      }
+    }
+  }
+
+  private func recognize(_ input: Data, result: @escaping FlutterResult) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      do {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLanguages = ["en-US"]
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        try VNImageRequestHandler(data: input, options: [:]).perform([request])
+        let rows = (request.results ?? []).compactMap { $0.topCandidates(1).first }
+        let text = rows.map { $0.string }.joined(separator: "\n")
+        let confidence = rows.map { Int($0.confidence * 100) }.min() ?? 0
+        DispatchQueue.main.async { result(["text": String(text.prefix(16000)), "confidence": confidence]) }
+      } catch {
+        DispatchQueue.main.async {
+          result(FlutterError(code: "recognition", message: "Could not read this crop.", details: nil))
+        }
+      }
+    }
+  }
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -43,6 +129,14 @@ private func deviceKey(create: Bool) throws -> SymmetricKey {
     let channel = FlutterMethodChannel(
       name: "kutumba/trial", binaryMessenger: engineBridge.applicationRegistrar.messenger())
     channel.setMethodCallHandler { call, result in
+      if call.method == "chooseScreenshot" {
+        self.chooseScreenshot(result)
+        return
+      }
+      if call.method == "readScreenshot", let crop = call.arguments as? FlutterStandardTypedData {
+        self.recognize(crop.data, result: result)
+        return
+      }
       if call.method == "seal" || call.method == "open" {
         do {
           guard let input = call.arguments as? FlutterStandardTypedData else {
